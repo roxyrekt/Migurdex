@@ -113,27 +113,76 @@ public partial class AniHubProvider : IAnimeProvider
             };
 
             var seasonNumber = ResolveSeasonNumber(slug, data.Series);
-            details.SeasonMappings.Add(new SeasonMapping
-            {
-                SeasonNumber = seasonNumber
-            });
 
-            if (data.Episodes is not null)
+            AniHubEpisodesListData? episodesData = null;
+            if (!string.IsNullOrWhiteSpace(anime.Id))
             {
-                foreach (var ep in data.Episodes.OrderBy(x => x.Number))
+                var epUrl = $"{ApiBase}/v1/animes/{Uri.EscapeDataString(anime.Id)}/episodes";
+                var epResponse =
+                    await _httpClient.GetFromJsonAsync<AniHubEnvelope<AniHubEpisodesListData>>(epUrl,
+                        cancellationToken);
+                episodesData = epResponse?.Data;
+            }
+
+            if (episodesData?.GroupSeasonData?.Seasons is { Count: > 0 } groupedSeasons)
+            {
+                foreach (var season in groupedSeasons.OrderBy(s => s.Order))
                 {
-                    if (string.IsNullOrWhiteSpace(ep.Slug))
+                    var sNum = season.Order <= 0 ? 1 : season.Order;
+                    if (details.SeasonMappings.All(m => m.SeasonNumber != sNum))
+                    {
+                        details.SeasonMappings.Add(new SeasonMapping
+                        {
+                            SeasonNumber = sNum
+                        });
+                    }
+
+                    if (season.Episodes is null)
                     {
                         continue;
                     }
 
-                    details.Episodes.Add(new Episode
+                    foreach (var ep in season.Episodes.OrderBy(x => x.Number))
                     {
-                        Id     = ep.Slug!,
-                        Title  = string.IsNullOrWhiteSpace(ep.Title) ? $"{ep.Number}. Bölüm" : ep.Title!,
-                        Number = ep.Number,
-                        Season = seasonNumber
-                    });
+                        if (string.IsNullOrWhiteSpace(ep.Slug) || ep.IsPlayable == false)
+                        {
+                            continue;
+                        }
+
+                        details.Episodes.Add(new Episode
+                        {
+                            Id     = ep.Slug!,
+                            Title  = FormatEpisodeTitle(ep, details.Format),
+                            Number = ep.Number,
+                            Season = sNum
+                        });
+                    }
+                }
+            }
+            else
+            {
+                details.SeasonMappings.Add(new SeasonMapping
+                {
+                    SeasonNumber = seasonNumber
+                });
+
+                if (episodesData?.Episodes is not null)
+                {
+                    foreach (var ep in episodesData.Episodes.OrderBy(x => x.Number))
+                    {
+                        if (string.IsNullOrWhiteSpace(ep.Slug) || ep.IsPlayable == false)
+                        {
+                            continue;
+                        }
+
+                        details.Episodes.Add(new Episode
+                        {
+                            Id     = ep.Slug!,
+                            Title  = FormatEpisodeTitle(ep, details.Format),
+                            Number = ep.Number,
+                            Season = seasonNumber
+                        });
+                    }
                 }
             }
 
@@ -348,6 +397,16 @@ public partial class AniHubProvider : IAnimeProvider
         return AnimeDetails.ParseSeasonNumber(slug.Replace("-", " "));
     }
 
+    private static string FormatEpisodeTitle(AniHubEpisodeItem ep, ContentFormat format)
+    {
+        if (!string.IsNullOrWhiteSpace(ep.Title))
+        {
+            return ep.Title;
+        }
+
+        return format == ContentFormat.Movie ? "Film" : $"{ep.Number}. Bölüm";
+    }
+
     private static ContentFormat ParseFormat(string? contentType, string? type = null, string? format = null)
     {
         var val = (contentType ?? type ?? format ?? "").Trim().ToLowerInvariant();
@@ -380,11 +439,32 @@ public partial class AniHubProvider : IAnimeProvider
         [JsonPropertyName("anime")]
         public AniHubAnimeItem? Anime { get; set; }
 
+        [JsonPropertyName("series")]
+        public AniHubSeriesData? Series { get; set; }
+    }
+
+    private sealed class AniHubEpisodesListData
+    {
         [JsonPropertyName("episodes")]
         public List<AniHubEpisodeItem>? Episodes { get; set; }
 
-        [JsonPropertyName("series")]
-        public AniHubSeriesData? Series { get; set; }
+        [JsonPropertyName("groupSeasonData")]
+        public AniHubGroupSeasonData? GroupSeasonData { get; set; }
+    }
+
+    private sealed class AniHubGroupSeasonData
+    {
+        [JsonPropertyName("seasons")]
+        public List<AniHubGroupedSeasonItem>? Seasons { get; set; }
+    }
+
+    private sealed class AniHubGroupedSeasonItem
+    {
+        [JsonPropertyName("order")]
+        public int Order { get; set; }
+
+        [JsonPropertyName("episodes")]
+        public List<AniHubEpisodeItem>? Episodes { get; set; }
     }
 
     private sealed class AniHubEpisodeDetailData
@@ -436,6 +516,9 @@ public partial class AniHubProvider : IAnimeProvider
 
         [JsonPropertyName("title")]
         public string? Title { get; set; }
+
+        [JsonPropertyName("isPlayable")]
+        public bool? IsPlayable { get; set; }
     }
 
     private sealed class AniHubSeriesData
