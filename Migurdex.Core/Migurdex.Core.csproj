@@ -13,7 +13,7 @@
 
     <ItemGroup>
         <PackageReference Include="AngleSharp" Version="1.10.5"/>
-        <PackageReference Include="Jint" Version="4.18.0"/>
+        <PackageReference Include="Jint" Version="4.18.2"/>
         <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.*"/>
         <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.0" />
         <PackageReference Include="Microsoft.Extensions.Logging" Version="11.0.0" />
