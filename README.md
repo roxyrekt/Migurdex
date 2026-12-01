@@ -36,7 +36,7 @@ Kaldırma, AppImage ve elle kurulum için [Kurulum](#kurulum).
 
 ## Özellikler
 
-- 15 sağlayıcıda arama; sonuç listesinde fuzzy filtre (`opc` → One Piece sonucunu bulur)
+- 14 sağlayıcıda arama; sonuç listesinde fuzzy filtre (`opc` → One Piece sonucunu bulur)
 - AniList ve MAL: bilgi, alternatif başlık, sezon/bölüm eşleştirme ve izleme durumu senkronu
 - MPV ile kaldığın yerden devam
 - İndirme: MP4 ve HLS (`yt-dlp` + `ffmpeg`)
@@ -48,13 +48,13 @@ Kaldırma, AppImage ve elle kurulum için [Kurulum](#kurulum).
 
 ## Sağlayıcılar
 
-| | | |
-|:--|:--|:--|
-| <img src="assets/favicons/acheriya.png" width="16" height="16" alt=""> Acheriya | <img src="assets/favicons/anihub.png" width="16" height="16" alt=""> AniHub | <img src="assets/favicons/animecix.png" width="16" height="16" alt=""> AnimeciX |
-| <img src="assets/favicons/animexe.png" width="16" height="16" alt=""> Animexe | <img src="assets/favicons/animim.png" width="16" height="16" alt=""> Animim | <img src="assets/favicons/animpow.png" width="16" height="16" alt=""> AnimPow |
-| <img src="assets/favicons/anizium.png" width="16" height="16" alt=""> Anizium | <img src="assets/favicons/anizm.png" width="16" height="16" alt=""> Anizm | <img src="assets/favicons/asyaanimeleri.png" width="16" height="16" alt=""> AsyaAnimeleri |
-| <img src="assets/favicons/cizgimax.png" width="16" height="16" alt=""> ÇizgiMax | <img src="assets/favicons/openanime.png" width="16" height="16" alt=""> OpenAnime | <img src="assets/favicons/sonanime.png" width="16" height="16" alt=""> SonAnime |
-| <img src="assets/favicons/tranimaci.png" width="16" height="16" alt=""> TRAnimeci | <img src="assets/favicons/tranimeizle.png" width="16" height="16" alt=""> TrAnimeIzle | <img src="assets/favicons/turkanime.png" width="16" height="16" alt=""> TurkAnime (arşiv) |
+|                                                                                       |                                                                                           |                                                                                   |
+|:--------------------------------------------------------------------------------------|:------------------------------------------------------------------------------------------|:----------------------------------------------------------------------------------|
+| <img src="assets/favicons/anihub.png" width="16" height="16" alt=""> AniHub           | <img src="assets/favicons/animecix.png" width="16" height="16" alt=""> AnimeciX           | <img src="assets/favicons/animexe.png" width="16" height="16" alt=""> Animexe     |
+| <img src="assets/favicons/animim.png" width="16" height="16" alt=""> Animim           | <img src="assets/favicons/animpow.png" width="16" height="16" alt=""> AnimPow             | <img src="assets/favicons/anizium.png" width="16" height="16" alt=""> Anizium     |
+| <img src="assets/favicons/anizm.png" width="16" height="16" alt=""> Anizm             | <img src="assets/favicons/asyaanimeleri.png" width="16" height="16" alt=""> AsyaAnimeleri | <img src="assets/favicons/cizgimax.png" width="16" height="16" alt=""> ÇizgiMax   |
+| <img src="assets/favicons/openanime.png" width="16" height="16" alt=""> OpenAnime     | <img src="assets/favicons/sonanime.png" width="16" height="16" alt=""> SonAnime           | <img src="assets/favicons/tranimaci.png" width="16" height="16" alt=""> TRAnimeci |
+| <img src="assets/favicons/tranimeizle.png" width="16" height="16" alt=""> TrAnimeIzle | <img src="assets/favicons/turkanime.png" width="16" height="16" alt=""> TurkAnime (arşiv) |                                                                                   |
 
 TurkAnime sağlayıcısı kapanan sitenin temizlenmiş arşivini canlı Turso üzerinden sorgular. Ham SQLite:
 [roxyrekt/turkanime-db](https://huggingface.co/datasets/roxyrekt/turkanime-db/blob/main/turkanime-v1.db).
@@ -97,11 +97,11 @@ irm https://raw.githubusercontent.com/roxyrekt/Migurdex/main/install.ps1 | % { &
 
 [Releases](https://github.com/roxyrekt/Migurdex/releases) sayfasından platformunun paketini indir:
 
-| Platform | Arşiv | AppImage |
-|---|---|---|
-| Linux x86_64 | `migurdex-linux-x64.tar.gz` | `migurdex-x86_64.AppImage` |
+| Platform      | Arşiv                         | AppImage                    |
+|---------------|-------------------------------|-----------------------------|
+| Linux x86_64  | `migurdex-linux-x64.tar.gz`   | `migurdex-x86_64.AppImage`  |
 | Linux aarch64 | `migurdex-linux-arm64.tar.gz` | `migurdex-aarch64.AppImage` |
-| Windows x64 | `migurdex-win-x64.tar.gz` | — |
+| Windows x64   | `migurdex-win-x64.tar.gz`     | —                           |
 
 `.tar.gz` tek arşiv formatı: Linux, macOS ve Windows 10+ sistem `tar`'ı ile açılır. Paket CLI'yi `cli/`
 altına, API'yi `api/` altına açar; paylaşılan .NET dosyaları **hardlink** olduğu için diskte tek kopya
@@ -194,8 +194,8 @@ migurdex --no-dep-check                # araç güncelleme kontrolünü de atla
 Kanal ve otomatik kontrol Ayarlar menüsünden değiştirilir (`stable` / `prerelease` / `nightly`). Ayarlar ve
 geçmiş `~/.config/migurdex/` altında durur, güncelleme bunlara dokunmaz.
 
-Güncelleme **delta** ile iner: sunucudaki `migurdex-<platform>.delta.tar` dosyasından iki Range isteğiyle
-(512 B tar header + manifest) değişenler öğrenilir, ardından yalnız değişen blob'lar indirilir. Delta
+Güncelleme **delta** ile iner: sunucudaki `migurdex-<platform>.delta.tar` dosyasından iki Range isteğiyle (512 B tar
+header + manifest) değişenler öğrenilir, ardından yalnız değişen blob'lar indirilir. Delta
 uygulanamazsa tam arşive düşülür.
 
 ## Ayarlar
@@ -207,7 +207,8 @@ API adresi, AniList/MAL bağlantısı, sağlayıcı açma-kapama ve sıralama, o
 `config.json` üzerinden de değiştirilebilen indirme ayarları: `DownloadDirectory`, `YtDlpPath`,
 `DownloadSubtitles`, `DownloadResume`, `DownloadOverwrite`, `MaxConcurrentDownloads`, `Mp4MaxSegments`,
 `HlsConcurrentFragments`, `DownloadSpeedLimitKbps`, `AutoResumeDownloadsOnStartup`,
-`AutoClearCompletedDownloads`, `DefaultEpisodeAction`, `DownloadAutoSelectTimeoutSeconds`. Eski config dosyaları yeni alanlar yoksa da sorunsuz yüklenir.
+`AutoClearCompletedDownloads`, `DefaultEpisodeAction`, `DownloadAutoSelectTimeoutSeconds`. Eski config dosyaları yeni
+alanlar yoksa da sorunsuz yüklenir.
 
 ## Güvenlik
 
@@ -226,14 +227,14 @@ Windows'ta kurulan araçlar `tools/` altında.
 
 ## Mimari
 
-| Proje | Görev |
-|---|---|
-| `Migurdex.Cli` | Terminal arayüzü, komutlar, indirme, MPV |
-| `Migurdex.Api` | Yerel HTTP API: arama, detay, kaynak çözümleme |
-| `Migurdex.Core` | Plugin yükleyici, Rust köprüsü, extractor'lar, veritabanı |
-| `Migurdex.Shared` | Modeller ve arayüzler (`IAnimeProvider`, `IExtractor`) |
+| Proje             | Görev                                                             |
+|-------------------|-------------------------------------------------------------------|
+| `Migurdex.Cli`    | Terminal arayüzü, komutlar, indirme, MPV                          |
+| `Migurdex.Api`    | Yerel HTTP API: arama, detay, kaynak çözümleme                    |
+| `Migurdex.Core`   | Plugin yükleyici, Rust köprüsü, extractor'lar, veritabanı         |
+| `Migurdex.Shared` | Modeller ve arayüzler (`IAnimeProvider`, `IExtractor`)            |
 | `Migurdex.Native` | Rust ağ katmanı (`libmigurdex_native.so` / `migurdex_native.dll`) |
-| `Plugins/` | Sağlayıcılar (`Migurdex.Plugins.*`) |
+| `Plugins/`        | Sağlayıcılar (`Migurdex.Plugins.*`)                               |
 
 Akış: `TUI/CLI → API → plugin (+ Rust HTTP) → kaynak listesi → MPV veya indirici`.
 
@@ -242,7 +243,8 @@ Native kütüphane API ile birlikte gelir, eksikse API başlamaz.
 
 ## Extractor'lar
 
-Sağlayıcı plugin'leri sayfayı bulur; asıl video linkini `Migurdex.Core/Extractors` altındaki 41 yerleşik extractor çözer. `POST /api/v1/extractors/resolve` bunları dışarıya açar.
+Sağlayıcı plugin'leri sayfayı bulur; asıl video linkini `Migurdex.Core/Extractors` altındaki 41 yerleşik extractor
+çözer. `POST /api/v1/extractors/resolve` bunları dışarıya açar.
 
 **Built-in extractor'lar**
 
@@ -261,53 +263,54 @@ Sağlayıcı plugin'leri sayfayı bulur; asıl video linkini `Migurdex.Core/Extr
 <details>
 <summary><b>Hangi extractor hangi host'u çözüyor (41)</b></summary>
 
-| Extractor | Çözdüğü host |
-|---|---|
-| Abyss | `abyss.to`, `abysscdn.com`, `abyssplayer.com`, `iamcdn.net` |
-| AitrVip | `optraco.top` |
-| AnizmPlayer | `anizmplayer.com` |
-| Byse | `byse.net`, `bysesayeveum.com`, `bysesukior.com`, `filemoon.sx` |
-| Cyberfile | `cyberfile.me` |
-| Dailymotion | `dailymotion.com` |
-| DoodStream | `doodstream.com`, `dood.to/.so/.la/.ws/.pm/.wf/.cx/.sh/.re/.watch`, `vide0`, `playmogo.com` |
-| EmbedOrigin | `embedorigin.cc`, `streamorigin.cc` |
-| F4Stream | `f4scdn.com`, `f4stream.com` |
-| Firestream | `firestream.*` |
-| Flyfile | `flyfile.app`, `flyfile.io` |
-| Gofile | `gofile.io` |
-| GoogleDrive | `drive.google.com`, `docs.google.com` |
-| HdVid | `hdvid.tv` |
-| HexUpload | `hexupload.com`, `hexload.com` |
-| MailRu | `my.mail.ru` |
-| M3U8Playlist | herhangi bir `.m3u8` / `.txt` |
-| MixDrop | `mixdrop.*`, `miixdrop.*` |
-| Mp4Upload | `mp4upload.com` |
-| OkRu | `ok.ru`, `odnoklassniki.ru` |
-| Puffy | `puffytr.tr` |
-| Rumble | `rumble.com` |
-| Sendvid | `sendvid.com` |
-| Sibnet | `sibnet.ru` |
-| Sistenn | `uns.bio`, `upns.one`, `rpmvid`, `strp2p` |
-| Streamain | `streamain.com` |
-| Streamcash | `streamcash.*` |
-| Streamtape | `streamtape.com`, `streamtape.to`, `stape.com` |
-| StreamWish | 30 domain (`streamwish.com`, `embedwish.com`, `vidcloud.top`, `hglink.to`, …) |
-| TauVideo | `tau-video.xyz` |
-| Turkanime | `turkanime.tv/player/` |
-| Upbolt | `upbolt.*` |
-| Uqload | `uqload.*` |
-| Videa | `videa.hu` |
-| Vidmoly | `vidmoly.*` |
-| VidsSt | `vids.st` |
-| Vidsonic | `vidsonic.net` |
-| Vk | `vk.com`, `vkvideo.ru` |
-| Voe | `voe.sx` |
-| YandexDisk | `yadi.sk`, `disk.yandex.*` |
-| YourUpload | `yourupload.com` |
+| Extractor    | Çözdüğü host                                                                                |
+|--------------|---------------------------------------------------------------------------------------------|
+| Abyss        | `abyss.to`, `abysscdn.com`, `abyssplayer.com`, `iamcdn.net`                                 |
+| AitrVip      | `optraco.top`                                                                               |
+| AnizmPlayer  | `anizmplayer.com`                                                                           |
+| Byse         | `byse.net`, `bysesayeveum.com`, `bysesukior.com`, `filemoon.sx`                             |
+| Cyberfile    | `cyberfile.me`                                                                              |
+| Dailymotion  | `dailymotion.com`                                                                           |
+| DoodStream   | `doodstream.com`, `dood.to/.so/.la/.ws/.pm/.wf/.cx/.sh/.re/.watch`, `vide0`, `playmogo.com` |
+| EmbedOrigin  | `embedorigin.cc`, `streamorigin.cc`                                                         |
+| F4Stream     | `f4scdn.com`, `f4stream.com`                                                                |
+| Firestream   | `firestream.*`                                                                              |
+| Flyfile      | `flyfile.app`, `flyfile.io`                                                                 |
+| Gofile       | `gofile.io`                                                                                 |
+| GoogleDrive  | `drive.google.com`, `docs.google.com`                                                       |
+| HdVid        | `hdvid.tv`                                                                                  |
+| HexUpload    | `hexupload.com`, `hexload.com`                                                              |
+| MailRu       | `my.mail.ru`                                                                                |
+| M3U8Playlist | herhangi bir `.m3u8` / `.txt`                                                               |
+| MixDrop      | `mixdrop.*`, `miixdrop.*`                                                                   |
+| Mp4Upload    | `mp4upload.com`                                                                             |
+| OkRu         | `ok.ru`, `odnoklassniki.ru`                                                                 |
+| Puffy        | `puffytr.tr`                                                                                |
+| Rumble       | `rumble.com`                                                                                |
+| Sendvid      | `sendvid.com`                                                                               |
+| Sibnet       | `sibnet.ru`                                                                                 |
+| Sistenn      | `uns.bio`, `upns.one`, `rpmvid`, `strp2p`                                                   |
+| Streamain    | `streamain.com`                                                                             |
+| Streamcash   | `streamcash.*`                                                                              |
+| Streamtape   | `streamtape.com`, `streamtape.to`, `stape.com`                                              |
+| StreamWish   | 30 domain (`streamwish.com`, `embedwish.com`, `vidcloud.top`, `hglink.to`, …)               |
+| TauVideo     | `tau-video.xyz`                                                                             |
+| Turkanime    | `turkanime.tv/player/`                                                                      |
+| Upbolt       | `upbolt.*`                                                                                  |
+| Uqload       | `uqload.*`                                                                                  |
+| Videa        | `videa.hu`                                                                                  |
+| Vidmoly      | `vidmoly.*`                                                                                 |
+| VidsSt       | `vids.st`                                                                                   |
+| Vidsonic     | `vidsonic.net`                                                                              |
+| Vk           | `vk.com`, `vkvideo.ru`                                                                      |
+| Voe          | `voe.sx`                                                                                    |
+| YandexDisk   | `yadi.sk`, `disk.yandex.*`                                                                  |
+| YourUpload   | `yourupload.com`                                                                            |
 
 </details>
 
-Yeni bir host eklemek için `IExtractor` uygulayan bir sınıf yazmak yeterli: `AddCoreExtractors()` assembly'yi tarayıp tüm `IExtractor` sınıflarını kendisi kaydediyor, elle kayıt gerekmiyor.
+Yeni bir host eklemek için `IExtractor` uygulayan bir sınıf yazmak yeterli: `AddCoreExtractors()` assembly'yi tarayıp
+tüm `IExtractor` sınıflarını kendisi kaydediyor, elle kayıt gerekmiyor.
 
 ## Derleme
 
