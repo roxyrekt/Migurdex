@@ -22,7 +22,6 @@
     </ItemGroup>
 
     <ItemGroup>
-        <PluginProject Include="Migurdex.Plugins.Acheriya"/>
         <PluginProject Include="Migurdex.Plugins.AniHub"/>
         <PluginProject Include="Migurdex.Plugins.Animecix"/>
         <PluginProject Include="Migurdex.Plugins.Animpow"/>

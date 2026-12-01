@@ -6,7 +6,6 @@
     <Project Path="Migurdex.Tests/Migurdex.Tests.csproj"/>
 
     <Folder Name="/Plugins/">
-        <Project Path="Plugins/Migurdex.Plugins.Acheriya/Migurdex.Plugins.Acheriya.csproj"/>
         <Project Path="Plugins/Migurdex.Plugins.AniHub/Migurdex.Plugins.AniHub.csproj"/>
         <Project Path="Plugins/Migurdex.Plugins.Animim/Migurdex.Plugins.Animim.csproj"/>
         <Project Path="Plugins/Migurdex.Plugins.Animecix/Migurdex.Plugins.Animecix.csproj"/>
