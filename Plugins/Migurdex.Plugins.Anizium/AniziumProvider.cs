@@ -274,7 +274,8 @@ public class AniziumProvider : IAnimeProvider
 
             var serverTasks = new[] { 1, 2 }.Select(async server =>
             {
-                var       path = $"/anime/source?id={Uri.EscapeDataString(id)}&plan=standart{partUrl}&server={server}";
+                var path =
+                    $"/anime/source?id={Uri.EscapeDataString(id)}&site={SiteParam}&plan=standart{partUrl}&server={server}&admin=true";
                 using var response = await SendApiGetAsync(path, cancellationToken).ConfigureAwait(false);
                 if (response is null || !response.IsSuccessStatusCode)
                 {
