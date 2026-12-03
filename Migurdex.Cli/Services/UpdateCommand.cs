@@ -192,6 +192,22 @@ public static class UpdateCommand
                 AnsiConsole.WriteLine("  1) AppImageUpdate ile güncelle (zsync destekli)");
                 AnsiConsole.WriteLine("  2) Yeni .AppImage dosyasını indirip eskisiyle değiştirin:");
                 break;
+            case InstallType.SystemPackage:
+                AnsiConsole.MarkupLine(
+                    "[yellow]Sistem paketi (.deb/.rpm) ile kurulum tespit edildi. Yeni sürüm paketini indirip paket yöneticinizle güncelleyin:[/]");
+                break;
+            case InstallType.Nix:
+                AnsiConsole.MarkupLine("[yellow]Nix kurulumu tespit edildi. Güncellemek için:[/]");
+                AnsiConsole.WriteLine("  nix flake update");
+                break;
+            case InstallType.Scoop:
+                AnsiConsole.MarkupLine("[yellow]Scoop kurulumu tespit edildi. Güncellemek için:[/]");
+                AnsiConsole.WriteLine("  scoop update migurdex");
+                break;
+            case InstallType.WinGet:
+                AnsiConsole.MarkupLine("[yellow]WinGet kurulumu tespit edildi. Güncellemek için:[/]");
+                AnsiConsole.WriteLine("  winget upgrade roxyrekt.Migurdex");
+                break;
             case InstallType.Source:
                 AnsiConsole.MarkupLine("[yellow]Kaynak kurulum tespit edildi, paket güncellenemez. Şunu yapın:[/]");
                 AnsiConsole.WriteLine("  git pull && ./build.sh");

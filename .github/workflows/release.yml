@@ -32,6 +32,8 @@ jobs:
         timeout-minutes: 10
         permissions:
             contents: write
+            id-token: write
+            attestations: write
         steps:
             -   uses: actions/checkout@v7
                 with:
@@ -45,9 +47,40 @@ jobs:
             -   name: Flatten Artifacts
                 run: |
                     mkdir release-files
-                    find artifacts -type f \( -name "*.tar.gz" -o -name "*.delta.tar" -o -name "*.zip" -o -name "*.AppImage" -o -name "*.zsync" \) -exec cp {} release-files/ \;
+                    find artifacts -type f \( \
+                      -name "*.tar.gz" -o \
+                      -name "*.delta.tar" -o \
+                      -name "*.zip" -o \
+                      -name "*.AppImage" -o \
+                      -name "*.zsync" -o \
+                      -name "*.deb" -o \
+                      -name "*.rpm" \
+                    \) -exec cp {} release-files/ \;
                     (cd release-files && sha256sum * > sha256sums.txt)
                     cat release-files/sha256sums.txt
+
+            -   name: Attest Build Provenance (SLSA)
+                uses: actions/attest@v4
+                with:
+                    subject-checksums: release-files/sha256sums.txt
+
+            -   name: Generate WinGet Manifests
+                if: ${{ !contains(github.ref, '-') }}
+                run: |
+                    VERSION="${GITHUB_REF#refs/tags/v}"
+                    python3 assets/packaging/generate-winget-manifests.py \
+                      --version "$VERSION" \
+                      --checksums release-files/sha256sums.txt \
+                      --winget-out winget-manifests
+
+            -   name: Upload WinGet Manifests Artifact
+                if: ${{ !contains(github.ref, '-') }}
+                uses: actions/upload-artifact@v7
+                with:
+                    name: migurdex-winget-manifests
+                    path: winget-manifests/
+                    if-no-files-found: error
+                    retention-days: 30
 
             -   name: Generate Release Notes
                 run: |
@@ -65,3 +98,83 @@ jobs:
                     generate_release_notes: false
                     draft: false
                     prerelease: ${{ contains(github.ref, '-') }}
+
+    scoop:
+        name: Update Scoop Manifest
+        needs: release
+        if: ${{ !contains(github.ref, '-') }}
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        permissions:
+            contents: write
+            pull-requests: write
+        steps:
+            -   uses: actions/checkout@v7
+                with:
+                    ref: main
+
+            -   name: Download Release Checksums
+                env:
+                    GH_TOKEN: ${{ github.token }}
+                run: |
+                    gh release download "${GITHUB_REF_NAME}" -p "sha256sums.txt" -O /tmp/sha256sums.txt
+
+            -   name: Update bucket/migurdex.json
+                run: |
+                    VERSION="${GITHUB_REF#refs/tags/v}"
+                    python3 assets/packaging/generate-winget-manifests.py \
+                      --version "$VERSION" \
+                      --checksums /tmp/sha256sums.txt \
+                      --winget-out /tmp/winget-manifests \
+                      --scoop-manifest bucket/migurdex.json
+
+            -   name: Commit or Open PR for Scoop Manifest
+                env:
+                    GH_TOKEN: ${{ github.token }}
+                run: |
+                    if git diff --quiet bucket/migurdex.json; then
+                      echo "Scoop manifest already up to date."
+                      exit 0
+                    fi
+                    VERSION="${GITHUB_REF#refs/tags/v}"
+                    git config user.name "github-actions[bot]"
+                    git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+                    git add bucket/migurdex.json
+                    git commit -m "chore(scoop): bump migurdex to v${VERSION}"
+                    if ! git push origin main; then
+                      BRANCH="chore/scoop-v${VERSION}"
+                      git checkout -b "$BRANCH"
+                      git push -f origin "$BRANCH"
+                      gh pr create \
+                        --base main \
+                        --head "$BRANCH" \
+                        --title "chore(scoop): bump migurdex to v${VERSION}" \
+                        --body "Automated Scoop manifest update for release \`v${VERSION}\`." || true
+                    fi
+
+    winget:
+        name: Publish to WinGet
+        needs: release
+        if: ${{ !contains(github.ref, '-') }}
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        steps:
+            -   name: Check WinGet Token
+                id: check
+                env:
+                    WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+                run: |
+                    if [ -n "${WINGET_TOKEN:-}" ]; then
+                      echo "has_token=true" >> "$GITHUB_OUTPUT"
+                    else
+                      echo "has_token=false" >> "$GITHUB_OUTPUT"
+                      echo "WINGET_TOKEN secret tanımlı değil; otomatik WinGet gönderimi atlandı."
+                    fi
+
+            -   name: Submit to winget-pkgs
+                if: steps.check.outputs.has_token == 'true'
+                uses: vedantmgoyal9/winget-releaser@v2
+                with:
+                    identifier: roxyrekt.Migurdex
+                    installers-regex: 'migurdex-win-x64\.zip$'
+                    token: ${{ secrets.WINGET_TOKEN }}

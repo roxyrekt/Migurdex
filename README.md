@@ -93,29 +93,72 @@ irm https://raw.githubusercontent.com/roxyrekt/Migurdex/main/install.ps1 | % { &
 irm https://raw.githubusercontent.com/roxyrekt/Migurdex/main/install.ps1 | % { & ([scriptblock]::Create($_)) -Purge }
 ```
 
+### Paket yöneticileri
+
+**Debian / Ubuntu (`.deb`) ve Fedora / RHEL / openSUSE (`.rpm`):**
+
+[Releases](https://github.com/roxyrekt/Migurdex/releases) sayfasından mimarine uygun `.deb` veya `.rpm` paketini indir:
+
+```bash
+# Debian / Ubuntu
+sudo apt install ./migurdex_*_amd64.deb
+
+# Fedora / RHEL / openSUSE
+sudo dnf install ./migurdex-*.x86_64.rpm
+```
+
+**Windows (Scoop / WinGet):**
+
+```powershell
+# Scoop
+scoop bucket add migurdex https://github.com/roxyrekt/Migurdex
+scoop install migurdex/migurdex
+
+# WinGet (winget-pkgs yayını sonrası)
+winget install roxyrekt.Migurdex
+```
+
+**Nix / NixOS (`flake.nix`):**
+
+```bash
+# Doğrudan çalıştır
+nix run github:roxyrekt/Migurdex
+
+# Profile kur
+nix profile install github:roxyrekt/Migurdex
+
+# Geliştirme ortamı
+nix develop
+```
+
 ### Elle kurulum
 
 [Releases](https://github.com/roxyrekt/Migurdex/releases) sayfasından platformunun paketini indir:
 
-| Platform      | Arşiv                         | AppImage                    |
-|---------------|-------------------------------|-----------------------------|
-| Linux x86_64  | `migurdex-linux-x64.tar.gz`   | `migurdex-x86_64.AppImage`  |
-| Linux aarch64 | `migurdex-linux-arm64.tar.gz` | `migurdex-aarch64.AppImage` |
-| Windows x64   | `migurdex-win-x64.tar.gz`     | —                           |
+| Platform      | Arşiv                         | AppImage                    | Paket (`.deb` / `.rpm`)                          |
+|---------------|-------------------------------|-----------------------------|--------------------------------------------------|
+| Linux x86_64  | `migurdex-linux-x64.tar.gz`   | `migurdex-x86_64.AppImage`  | `migurdex_*_amd64.deb`, `migurdex-*.x86_64.rpm`  |
+| Linux aarch64 | `migurdex-linux-arm64.tar.gz` | `migurdex-aarch64.AppImage` | `migurdex_*_arm64.deb`, `migurdex-*.aarch64.rpm` |
+| Windows x64   | `migurdex-win-x64.tar.gz`     | —                           | `migurdex-win-x64.zip` (Scoop / WinGet)          |
 
-`.tar.gz` tek arşiv formatı: Linux, macOS ve Windows 10+ sistem `tar`'ı ile açılır. Paket CLI'yi `cli/`
+`.tar.gz` ana arşiv formatıdır: Linux, macOS ve Windows 10+ sistem `tar`'ı ile açılır. Paket CLI'yi `cli/`
 altına, API'yi `api/` altına açar; paylaşılan .NET dosyaları **hardlink** olduğu için diskte tek kopya
 kalır (≈129 MB). Yanında tek bir `sha256sums.txt` yayınlanır.
-
-Windows'ta ek olarak `migurdex-win-x64.zip` de yayınlanır: v1.17.0 ve öncesi istemciler yalnızca zip
-tanıdığı için otomatik güncelleyemiyor. Zip hardlink taşımadığı için daha büyüktür (≈91 MB) ve bir
-sonraki sürümde kaldırılacaktır. Yeni kurulumlarda `tar.gz` kullan.
 
 AppImage:
 
 ```bash
 chmod +x migurdex-x86_64.AppImage
 ./migurdex-x86_64.AppImage
+```
+
+### Doğrulama (SLSA Build Provenance)
+
+Tüm sürüm dosyaları GitHub Actions üzerinden SLSA build provenance ile imzalanır. İndirdiğin paketin bu repodaki
+resmi iş akışından üretildiğini [GitHub CLI](https://cli.github.com/) ile doğrulayabilirsin:
+
+```bash
+gh attestation verify migurdex-linux-x64.tar.gz --repo roxyrekt/Migurdex
 ```
 
 ## Gereksinimler

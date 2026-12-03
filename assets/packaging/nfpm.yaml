@@ -1,0 +1,90 @@
+# yaml-language-server: $schema=https://nfpm.goreleaser.com/schema.json
+name: migurdex
+arch: ${NFPM_ARCH}
+platform: linux
+version: ${VERSION}
+version_schema: semver
+section: video
+priority: optional
+maintainer: roxyrekt <https://github.com/roxyrekt/Migurdex>
+vendor: roxyrekt
+homepage: https://github.com/roxyrekt/Migurdex
+license: GPL-3.0-only
+description: |
+  Terminal-based Turkish anime search, streaming, and download tool
+  Migurdex searches Turkish anime providers and streams or downloads episodes
+  directly from your terminal via MPV, yt-dlp, and ffmpeg.
+
+contents:
+  - dst: /usr/lib/migurdex
+    type: dir
+    file_info:
+      mode: 0755
+
+  - src: ${NFPM_STAGE_DIR}/cli
+    dst: /usr/lib/migurdex/cli
+    type: tree
+    expand: true
+
+  - src: ${NFPM_STAGE_DIR}/api
+    dst: /usr/lib/migurdex/api
+    type: tree
+    expand: true
+
+  - src: assets/packaging/migurdex-launcher.sh
+    dst: /usr/lib/migurdex/migurdex
+    file_info:
+      mode: 0755
+
+  - src: /usr/lib/migurdex/migurdex
+    dst: /usr/bin/migurdex
+    type: symlink
+
+  - src: assets/packaging/migurdex.desktop
+    dst: /usr/share/applications/migurdex.desktop
+    file_info:
+      mode: 0644
+
+  - src: assets/packaging/io.github.roxyrekt.migurdex.metainfo.xml
+    dst: /usr/share/metainfo/io.github.roxyrekt.migurdex.metainfo.xml
+    file_info:
+      mode: 0644
+
+  - src: assets/packaging/migurdex.png
+    dst: /usr/share/icons/hicolor/256x256/apps/migurdex.png
+    file_info:
+      mode: 0644
+
+  - src: assets/packaging/migurdex.svg
+    dst: /usr/share/icons/hicolor/scalable/apps/migurdex.svg
+    file_info:
+      mode: 0644
+
+  - src: LICENSE
+    dst: /usr/share/licenses/migurdex/LICENSE
+    type: license
+    file_info:
+      mode: 0644
+
+overrides:
+  deb:
+    depends:
+      - mpv
+    recommends:
+      - yt-dlp
+      - ffmpeg
+  rpm:
+    recommends:
+      - mpv
+      - yt-dlp
+      - ffmpeg
+
+deb:
+  compression: xz
+  fields:
+    Bugs: https://github.com/roxyrekt/Migurdex/issues
+
+rpm:
+  compression: zstd
+  group: Applications/Multimedia
+  summary: Terminal-based Turkish anime search, streaming, and download tool
