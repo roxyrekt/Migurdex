@@ -1,4 +1,6 @@
 param(
+    [string]$Version = $env:MIGURDEX_VERSION,
+    [switch]$Nightly,
     [switch]$Uninstall,
     [switch]$Purge,
     [switch]$Help
@@ -13,7 +15,9 @@ $ConfigDir = Join-Path $env:USERPROFILE ".config\migurdex"
 
 if ($Help) {
     Write-Host "Migurdex Windows Kurulum Scripti" -ForegroundColor Cyan
-    Write-Host "Kullanım: .\install.ps1 [-Uninstall] [-Purge] [-Help]"
+    Write-Host "Kullanım: .\install.ps1 [-Version <sürüm>] [-Nightly] [-Uninstall] [-Purge] [-Help]"
+    Write-Host "  -Version     Belirli bir sürümü kurar (ör. v1.19.8 veya nightly)"
+    Write-Host "  -Nightly     Son geliştirme (nightly) derlemesini kurar"
     Write-Host "  -Uninstall   Migurdex'i sistemden kaldırır (ayarları korur)"
     Write-Host "  -Purge       Migurdex'i ve tüm yapılandırma/geçmiş dosyalarını tamamen siler"
     Write-Host "  -Help        Bu yardım mesajını gösterir"
@@ -94,6 +98,7 @@ if (-not $TarExe) {
 }
 
 $DownloadUrl = $null
+$ChecksumUrl = $null
 $LatestTag = $null
 
 if (-not $env:PROCESSOR_ARCHITECTURE -or $env:PROCESSOR_ARCHITECTURE -eq "AMD64") {
@@ -102,31 +107,74 @@ if (-not $env:PROCESSOR_ARCHITECTURE -or $env:PROCESSOR_ARCHITECTURE -eq "AMD64"
     $AssetRuntime = "win-x64"   # su an sadece x64
 }
 
-try {
-    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 -bor [Net.SecurityProtocolType]::Tls13
-    $releaseInfo = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest" -Headers @{ "Accept" = "application/vnd.github.v3+json" } -TimeoutSec 10
-    if ($releaseInfo -and $releaseInfo.tag_name) {
-        $LatestTag = $releaseInfo.tag_name
-        $DownloadUrl = "https://github.com/$Repo/releases/download/$LatestTag/migurdex-$AssetRuntime.tar.gz"
-        Write-Host "Bulunan son sürüm: $LatestTag" -ForegroundColor Green
+$AssetName = "migurdex-$AssetRuntime.tar.gz"
+
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 -bor [Net.SecurityProtocolType]::Tls13
+
+if ($Nightly -or ($Version -and $Version.Trim() -ieq "nightly")) {
+    $LatestTag = "nightly"
+    $DownloadUrl = "https://github.com/$Repo/releases/download/nightly/$AssetName"
+    $ChecksumUrl = "https://github.com/$Repo/releases/download/nightly/sha256sums.txt"
+    Write-Host "Hedef sürüm: nightly" -ForegroundColor Green
+}
+elseif (-not [string]::IsNullOrWhiteSpace($Version)) {
+    $cleanVer = $Version.Trim()
+    $LatestTag = if ($cleanVer.StartsWith("v", [System.StringComparison]::OrdinalIgnoreCase)) { "v" + $cleanVer.Substring(1) } else { "v$cleanVer" }
+    $DownloadUrl = "https://github.com/$Repo/releases/download/$LatestTag/$AssetName"
+    $ChecksumUrl = "https://github.com/$Repo/releases/download/$LatestTag/sha256sums.txt"
+    Write-Host "Hedef sürüm: $LatestTag" -ForegroundColor Green
+}
+else {
+    try {
+        $releaseInfo = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest" -Headers @{ "Accept" = "application/vnd.github.v3+json" } -TimeoutSec 10
+        if ($releaseInfo -and $releaseInfo.tag_name) {
+            $LatestTag = $releaseInfo.tag_name
+            $DownloadUrl = "https://github.com/$Repo/releases/download/$LatestTag/$AssetName"
+            $ChecksumUrl = "https://github.com/$Repo/releases/download/$LatestTag/sha256sums.txt"
+            Write-Host "Bulunan son sürüm: $LatestTag" -ForegroundColor Green
+        }
+    }
+    catch {
+        Write-Host "GitHub API sorgulanamadı, doğrudan 'latest' bağlantısı kullanılacak." -ForegroundColor Yellow
+    }
+
+    if (-not $DownloadUrl) {
+        $DownloadUrl = "https://github.com/$Repo/releases/latest/download/$AssetName"
+        $ChecksumUrl = "https://github.com/$Repo/releases/latest/download/sha256sums.txt"
     }
 }
-catch {
-    Write-Host "GitHub API sorgulanamadı, doğrudan 'latest' bağlantısı kullanılacak." -ForegroundColor Yellow
-}
 
-if (-not $DownloadUrl) {
-    $DownloadUrl = "https://github.com/$Repo/releases/latest/download/migurdex-$AssetRuntime.tar.gz"
-}
-
-$TempArchive = Join-Path $env:TEMP "migurdex-$AssetRuntime.tar.gz"
+$TempArchive = Join-Path $env:TEMP $AssetName
+$TempChecksums = Join-Path $env:TEMP "migurdex-sha256sums.txt"
 
 
 try {
     Write-Host "[2/4] Migurdex paketi indiriliyor..." -ForegroundColor Yellow
     if (Test-Path $TempArchive) { Remove-Item -Force $TempArchive }
+    if (Test-Path $TempChecksums) { Remove-Item -Force $TempChecksums }
 
     Invoke-WebRequest -Uri $DownloadUrl -OutFile $TempArchive -UseBasicParsing
+    Invoke-WebRequest -Uri $ChecksumUrl -OutFile $TempChecksums -UseBasicParsing
+
+    $ExpectedHash = $null
+    foreach ($line in (Get-Content -Path $TempChecksums)) {
+        $parts = $line.Trim() -split '[\s\*]+', 2
+        if ($parts.Count -ge 2 -and $parts[1].Trim() -ieq $AssetName) {
+            $ExpectedHash = $parts[0].Trim()
+            break
+        }
+    }
+
+    if (-not $ExpectedHash) {
+        throw "sha256sums.txt içinde '$AssetName' kaydı bulunamadı."
+    }
+
+    $ActualHash = (Get-FileHash -Path $TempArchive -Algorithm SHA256).Hash
+    if ($ActualHash -inotmatch "^$([regex]::Escape($ExpectedHash))$") {
+        throw "SHA-256 sağlama doğrulaması başarısız! (Beklenen: $ExpectedHash, Hesaplanan: $ActualHash)"
+    }
+
+    Write-Host "✓ SHA-256 sağlama doğrulandı." -ForegroundColor Green
 
     Write-Host "[3/4] Dosyalar kuruluyor ($InstallDir)..." -ForegroundColor Yellow
     Stop-MigurdexProcesses
@@ -155,6 +203,7 @@ try {
 }
 finally {
     if (Test-Path $TempArchive) { Remove-Item -Force $TempArchive -ErrorAction SilentlyContinue }
+    if (Test-Path $TempChecksums) { Remove-Item -Force $TempChecksums -ErrorAction SilentlyContinue }
 }
 
 Write-Host "[4/4] Ortam değişkenleri ve sistem kontrolleri yapılıyor..." -ForegroundColor Yellow

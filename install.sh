@@ -59,24 +59,45 @@ uninstall() {
     exit 0
 }
 
-for arg in "$@"; do
-    case "$arg" in
+TARGET_VERSION="${MIGURDEX_VERSION:-}"
+
+while [ $# -gt 0 ]; do
+    case "$1" in
         --purge|-p)
             uninstall true
             ;;
         --uninstall|-u)
             uninstall false
             ;;
+        --nightly|-n)
+            TARGET_VERSION="nightly"
+            shift
+            ;;
+        --version|-v)
+            if [ $# -lt 2 ] || [ -z "$2" ]; then
+                echo -e "${RED}Hata: $1 için bir sürüm belirtmelisiniz (ör. v1.19.8 veya nightly).${NC}"
+                exit 1
+            fi
+            TARGET_VERSION="$2"
+            shift 2
+            ;;
+        --version=*)
+            TARGET_VERSION="${1#*=}"
+            shift
+            ;;
         --help|-h)
             echo "Migurdex Kurulum Scripti"
             echo "Kullanım: ./install.sh [seçenekler]"
-            echo "  --uninstall, -u   Migurdex'i sistemden kaldırır (ayarları korur)"
-            echo "  --purge, -p       Migurdex'i ve tüm yapılandırma/geçmiş dosyalarını tamamen siler"
-            echo "  --help, -h        Bu yardım mesajını gösterir"
+            echo "  --version, -v <sürüm>  Belirli bir sürümü kurar (ör. v1.19.8 veya nightly)"
+            echo "  --nightly, -n          Son geliştirme (nightly) derlemesini kurar"
+            echo "  --uninstall, -u        Migurdex'i sistemden kaldırır (ayarları korur)"
+            echo "  --purge, -p            Migurdex'i ve tüm yapılandırma/geçmiş dosyalarını tamamen siler"
+            echo "  --help, -h             Bu yardım mesajını gösterir"
             exit 0
             ;;
         *)
-            echo -e "${YELLOW}Bilinmeyen parametre: $arg (yoksayılıyor)${NC}"
+            echo -e "${YELLOW}Bilinmeyen parametre: $1 (yoksayılıyor)${NC}"
+            shift
             ;;
     esac
 done
@@ -117,19 +138,35 @@ for cmd in curl tar; do
 done
 
 ARCHIVE_EXT="tar.gz"
+ASSET_NAME="migurdex-$ASSET_RUNTIME.$ARCHIVE_EXT"
 
-echo -e "${YELLOW}[1/5] Son sürüm kontrol ediliyor...${NC}"
+echo -e "${YELLOW}[1/5] Sürüm bilgisi kontrol ediliyor...${NC}"
 LATEST_TAG=""
-if API_RESP=$(curl -fsSL -H "Accept: application/vnd.github.v3+json" "https://api.github.com/repos/$REPO/releases/latest" 2>/dev/null); then
-    LATEST_TAG=$(echo "$API_RESP" | grep '"tag_name":' | head -n 1 | sed -E 's/.*"tag_name":\s*"([^"]+)".*/\1/')
-fi
-
-if [ -n "$LATEST_TAG" ]; then
-    DOWNLOAD_URL="https://github.com/$REPO/releases/download/$LATEST_TAG/migurdex-$ASSET_RUNTIME.$ARCHIVE_EXT"
-    echo -e "${GREEN}Bulunan son sürüm: ${BOLD}$LATEST_TAG${NC} (${ASSET_RUNTIME}, ${ARCHIVE_EXT})"
+if [ -n "$TARGET_VERSION" ]; then
+    if [ "$TARGET_VERSION" = "nightly" ] || [ "$TARGET_VERSION" = "NIGHTLY" ]; then
+        LATEST_TAG="nightly"
+    elif [[ "$TARGET_VERSION" == v* ]] || [[ "$TARGET_VERSION" == V* ]]; then
+        LATEST_TAG="v${TARGET_VERSION:1}"
+    else
+        LATEST_TAG="v$TARGET_VERSION"
+    fi
+    DOWNLOAD_URL="https://github.com/$REPO/releases/download/$LATEST_TAG/$ASSET_NAME"
+    CHECKSUM_URL="https://github.com/$REPO/releases/download/$LATEST_TAG/sha256sums.txt"
+    echo -e "${GREEN}Hedef sürüm: ${BOLD}$LATEST_TAG${NC} (${ASSET_RUNTIME}, ${ARCHIVE_EXT})"
 else
-    DOWNLOAD_URL="https://github.com/$REPO/releases/latest/download/migurdex-$ASSET_RUNTIME.$ARCHIVE_EXT"
-    echo -e "${YELLOW}Son sürüm doğrudan 'latest' kanalından indirilecek (${ASSET_RUNTIME}, ${ARCHIVE_EXT}).${NC}"
+    if API_RESP=$(curl -fsSL -H "Accept: application/vnd.github.v3+json" "https://api.github.com/repos/$REPO/releases/latest" 2>/dev/null); then
+        LATEST_TAG=$(echo "$API_RESP" | grep '"tag_name":' | head -n 1 | sed -E 's/.*"tag_name":\s*"([^"]+)".*/\1/')
+    fi
+
+    if [ -n "$LATEST_TAG" ]; then
+        DOWNLOAD_URL="https://github.com/$REPO/releases/download/$LATEST_TAG/$ASSET_NAME"
+        CHECKSUM_URL="https://github.com/$REPO/releases/download/$LATEST_TAG/sha256sums.txt"
+        echo -e "${GREEN}Bulunan son sürüm: ${BOLD}$LATEST_TAG${NC} (${ASSET_RUNTIME}, ${ARCHIVE_EXT})"
+    else
+        DOWNLOAD_URL="https://github.com/$REPO/releases/latest/download/$ASSET_NAME"
+        CHECKSUM_URL="https://github.com/$REPO/releases/latest/download/sha256sums.txt"
+        echo -e "${YELLOW}Son sürüm doğrudan 'latest' kanalından indirilecek (${ASSET_RUNTIME}, ${ARCHIVE_EXT}).${NC}"
+    fi
 fi
 
 TMP_DIR=$(mktemp -d)
@@ -139,15 +176,68 @@ cleanup() {
 trap cleanup EXIT
 
 echo -e "${YELLOW}[2/5] Migurdex paketi indiriliyor...${NC}"
-ARCHIVE_PATH="$TMP_DIR/migurdex.$ARCHIVE_EXT"
+ARCHIVE_PATH="$TMP_DIR/$ASSET_NAME"
+CHECKSUMS_PATH="$TMP_DIR/sha256sums.txt"
 
 if ! curl -fSL --progress-bar "$DOWNLOAD_URL" -o "$ARCHIVE_PATH"; then
     echo -e "${RED}Hata: Paket indirilemedi! Lütfen internet bağlantınızı veya GitHub release durumunu kontrol edin.${NC}"
     exit 1
 fi
 
+verify_checksum() {
+    local archive_file="$1"
+    local asset_name="$2"
+    local checksum_url="$3"
+    local checksums_file="$4"
+    local actual_hash=""
+    local expected_hash=""
+
+    if command -v sha256sum >/dev/null 2>&1; then
+        actual_hash=$(sha256sum "$archive_file" | awk '{print $1}')
+    elif command -v shasum >/dev/null 2>&1; then
+        actual_hash=$(shasum -a 256 "$archive_file" | awk '{print $1}')
+    elif command -v openssl >/dev/null 2>&1; then
+        actual_hash=$(openssl dgst -sha256 "$archive_file" | awk '{print $NF}')
+    else
+        echo -e "${YELLOW}Not: sha256sum/shasum bulunamadı, sağlama doğrulaması atlandı.${NC}"
+        return 0
+    fi
+
+    if ! curl -fsSL "$checksum_url" -o "$checksums_file" 2>/dev/null; then
+        echo -e "${RED}Hata: sha256sums.txt indirilemedi ($checksum_url).${NC}"
+        exit 1
+    fi
+
+    expected_hash=$(awk -v target="$asset_name" '{
+        fname = $2
+        sub(/^\*/, "", fname)
+        if (fname == target) {
+            print $1
+            exit
+        }
+    }' "$checksums_file")
+
+    if [ -z "$expected_hash" ]; then
+        echo -e "${RED}Hata: sha256sums.txt içinde '$asset_name' kaydı bulunamadı.${NC}"
+        exit 1
+    fi
+
+    actual_hash=$(printf '%s' "$actual_hash" | tr '[:upper:]' '[:lower:]')
+    expected_hash=$(printf '%s' "$expected_hash" | tr '[:upper:]' '[:lower:]')
+
+    if [ "$actual_hash" != "$expected_hash" ]; then
+        echo -e "${RED}Hata: SHA-256 sağlama doğrulaması başarısız!${NC}"
+        echo -e "${GREY}  Beklenen:   $expected_hash${NC}"
+        echo -e "${GREY}  Hesaplanan: $actual_hash${NC}"
+        exit 1
+    fi
+
+    echo -e "${GREEN}✓ SHA-256 sağlama doğrulandı.${NC}"
+}
+
+verify_checksum "$ARCHIVE_PATH" "$ASSET_NAME" "$CHECKSUM_URL" "$CHECKSUMS_PATH"
+
 echo -e "${YELLOW}[3/5] Dosyalar kuruluyor (~/.local/share/migurdex)...${NC}"
-mkdir -p "$INSTALL_DIR"
 mkdir -p "$BIN_DIR"
 
 stop_migurdex_processes() {
@@ -180,16 +270,35 @@ stop_migurdex_processes() {
 
 stop_migurdex_processes
 
-rm -rf "$INSTALL_DIR"
+BACKUP_DIR="${INSTALL_DIR}.old"
+rm -rf "$BACKUP_DIR"
+if [ -d "$INSTALL_DIR" ]; then
+    mv "$INSTALL_DIR" "$BACKUP_DIR"
+fi
 mkdir -p "$INSTALL_DIR"
 
-tar -xf "$ARCHIVE_PATH" -C "$INSTALL_DIR" || true
+restore_backup() {
+    rm -rf "$INSTALL_DIR"
+    if [ -d "$BACKUP_DIR" ]; then
+        mv "$BACKUP_DIR" "$INSTALL_DIR"
+        echo -e "${YELLOW}Önceki kurulum geri yüklendi ($INSTALL_DIR).${NC}"
+    fi
+}
+
+if ! tar -xf "$ARCHIVE_PATH" -C "$INSTALL_DIR"; then
+    echo -e "${RED}Hata: Arşiv açılamadı.${NC}"
+    restore_backup
+    exit 1
+fi
 
 if [ ! -f "$INSTALL_DIR/cli/migurdex" ] && [ ! -f "$INSTALL_DIR/migurdex" ]; then
     echo -e "${RED}Hata: Arşiv açılamadı (migurdex bulunamadı).${NC}"
     echo -e "${YELLOW}İndirilen dosya bozuk olabilir; tekrar deneyin.${NC}"
+    restore_backup
     exit 1
 fi
+
+rm -rf "$BACKUP_DIR"
 
 if [ -f "$INSTALL_DIR/cli/migurdex" ]; then
     chmod +x "$INSTALL_DIR/cli/migurdex"

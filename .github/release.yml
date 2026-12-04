@@ -1,0 +1,34 @@
+changelog:
+  exclude:
+    labels:
+      - ignore-for-release
+      - skip-changelog
+  categories:
+    - title: "🚀 Yenilikler"
+      labels:
+        - feature
+        - enhancement
+        - feat
+    - title: "🐛 Hata Düzeltmeleri"
+      labels:
+        - bug
+        - fix
+        - bugfix
+    - title: "🔧 Kod & Altyapı"
+      labels:
+        - refactor
+        - performance
+        - perf
+        - ci
+        - build
+        - test
+        - chore
+        - packaging
+        - documentation
+        - docs
+    - title: "📦 Bağımlılıklar"
+      labels:
+        - dependencies
+    - title: "📋 Diğer Değişiklikler"
+      labels:
+        - "*"
