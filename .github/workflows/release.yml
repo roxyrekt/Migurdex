@@ -34,6 +34,8 @@ jobs:
             contents: write
         steps:
             -   uses: actions/checkout@v7
+                with:
+                    fetch-depth: 0
 
             -   name: Download Artifacts
                 uses: actions/download-artifact@v8
@@ -47,10 +49,19 @@ jobs:
                     (cd release-files && sha256sum * > sha256sums.txt)
                     cat release-files/sha256sums.txt
 
+            -   name: Generate Release Notes
+                run: |
+                    python3 assets/packaging/generate-release-notes.py \
+                      --tag "${GITHUB_REF_NAME}" \
+                      --repo "${GITHUB_REPOSITORY}" \
+                      --output release-notes.md
+                    cat release-notes.md
+
             -   name: Create GitHub Release
                 uses: softprops/action-gh-release@v3
                 with:
                     files: release-files/*
-                    generate_release_notes: true
+                    body_path: release-notes.md
+                    generate_release_notes: false
                     draft: false
                     prerelease: ${{ contains(github.ref, '-') }}

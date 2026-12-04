@@ -3,7 +3,7 @@ name: Nightly
 on:
     push:
         branches: [ "main" ]
-        paths-ignore: [ "**.md", "LICENSE", ".github/workflows/smoke.yml" ]
+        paths-ignore: [ "**.md", "LICENSE", "bucket/**", ".github/release.yml", ".github/workflows/smoke.yml" ]
     workflow_dispatch:
 
 permissions:
@@ -14,33 +14,54 @@ concurrency:
     cancel-in-progress: true
 
 jobs:
+    check:
+        name: Check Nightly State
+        runs-on: ubuntu-latest
+        timeout-minutes: 2
+        outputs:
+            should_build: ${{ steps.state.outputs.should_build }}
+        steps:
+            -   name: Check if nightly tag already matches HEAD
+                id: state
+                run: |
+                    REMOTE_SHA=$(git ls-remote "https://github.com/${{ github.repository }}.git" refs/tags/nightly | awk '{print $1}')
+                    if [ "$REMOTE_SHA" = "${{ github.sha }}" ] && [ "${{ github.event_name }}" != "workflow_dispatch" ]; then
+                      echo "nightly tag is already at ${{ github.sha }}, skipping build."
+                      echo "should_build=false" >> "$GITHUB_OUTPUT"
+                    else
+                      echo "should_build=true" >> "$GITHUB_OUTPUT"
+                    fi
+
     rust:
         name: Rust
+        needs: check
+        if: needs.check.outputs.should_build == 'true'
         uses: ./.github/workflows/rust.yml
 
     test:
         name: Test
+        needs: check
+        if: needs.check.outputs.should_build == 'true'
         uses: ./.github/workflows/test.yml
 
     package:
         name: Package
-        needs: [ rust, test ]
+        needs: [ check, rust, test ]
+        if: needs.check.outputs.should_build == 'true'
         uses: ./.github/workflows/package.yml
 
     nightly:
         name: Update Nightly
-        needs: package
+        needs: [ check, package ]
+        if: needs.check.outputs.should_build == 'true'
         runs-on: ubuntu-latest
         timeout-minutes: 10
         permissions:
             contents: write
         steps:
             -   uses: actions/checkout@v7
-
-            -   name: Move nightly tag
-                run: |
-                    git tag -f nightly ${{ github.sha }}
-                    git push -f origin nightly
+                with:
+                    fetch-depth: 0
 
             -   name: Download Artifacts
                 uses: actions/download-artifact@v8
@@ -54,20 +75,46 @@ jobs:
                     (cd release-files && sha256sum * > sha256sums.txt)
                     cat release-files/sha256sums.txt
 
-            -   name: Delete previous nightly release
+            -   name: Generate Nightly Release Notes
+                run: |
+                    python3 assets/packaging/generate-release-notes.py \
+                      --tag nightly \
+                      --target "${{ github.sha }}" \
+                      --repo "${{ github.repository }}" \
+                      --nightly \
+                      --output release-notes.md
+                    cat release-notes.md
+
+            -   name: Stage Draft and Atomically Swap Nightly Release
                 env:
                     GH_TOKEN: ${{ github.token }}
                 run: |
+                    for id in $(gh api "repos/${{ github.repository }}/releases" --jq '.[] | select(.draft == true and .tag_name == "nightly-staging") | .id' || true); do
+                      gh api -X DELETE "repos/${{ github.repository }}/releases/${id}" || true
+                    done
+
+                    gh release create nightly-staging release-files/* \
+                      --draft \
+                      --prerelease \
+                      --latest=false \
+                      --title "nightly" \
+                      --notes-file release-notes.md
+
+                    DRAFT_ID=$(gh api "repos/${{ github.repository }}/releases" --jq '.[] | select(.draft == true and .tag_name == "nightly-staging") | .id' | head -n 1)
+                    if [ -z "$DRAFT_ID" ]; then
+                      echo "Draft release nightly-staging bulunamadı." >&2
+                      exit 1
+                    fi
+
+                    git tag -f nightly "${{ github.sha }}"
+                    git push -f origin nightly
+
                     gh release delete nightly --yes --cleanup-tag=false 2>/dev/null || true
 
-            -   name: Publish Nightly Release
-                uses: softprops/action-gh-release@v3
-                with:
-                    tag_name: nightly
-                    files: release-files/*
-                    draft: false
-                    prerelease: true
-                    make_latest: false
-                    body: |
-                        Etiketsiz son `main` derlemesi (${{ github.sha }}).
-                        Stabil sürüm için `latest`'e bakın.
+                    gh api -X PATCH "repos/${{ github.repository }}/releases/${DRAFT_ID}" \
+                      -f tag_name="nightly" \
+                      -f target_commitish="${{ github.sha }}" \
+                      -f name="nightly" \
+                      -F draft=false \
+                      -F prerelease=true \
+                      -f make_latest="false" >/dev/null
