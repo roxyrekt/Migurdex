@@ -26,6 +26,7 @@
         <PluginProject Include="Migurdex.Plugins.Animecix"/>
         <PluginProject Include="Migurdex.Plugins.Animim"/>
         <PluginProject Include="Migurdex.Plugins.Anizm"/>
+        <PluginProject Include="Migurdex.Plugins.Anizume"/>
         <PluginProject Include="Migurdex.Plugins.Animexe"/>
         <PluginProject Include="Migurdex.Plugins.AsyaAnimeleri"/>
         <PluginProject Include="Migurdex.Plugins.CizgiMax"/>
