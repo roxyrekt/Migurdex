@@ -4,6 +4,10 @@ public enum InstallType
 {
     Managed,
     AppImage,
+    SystemPackage,
+    Nix,
+    Scoop,
+    WinGet,
     Source,
     Unknown
 }
