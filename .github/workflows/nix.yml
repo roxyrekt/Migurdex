@@ -1,0 +1,108 @@
+name: Nix
+
+on:
+    pull_request:
+        branches: [ "main" ]
+        paths:
+            - "flake.nix"
+            - "nix/**"
+            - "**/*.csproj"
+            - "Migurdex.Native/Cargo.toml"
+            - "Migurdex.Native/Cargo.lock"
+            - ".github/workflows/nix.yml"
+    push:
+        branches: [ "main" ]
+        paths:
+            - "**/*.csproj"
+            - "nix/generate-nuget-deps.py"
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: nix-${{ github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    nix-build:
+        name: Nix Flake Build
+        if: github.event_name != 'push'
+        runs-on: ubuntu-latest
+        timeout-minutes: 45
+        permissions:
+            contents: read
+            id-token: write
+        steps:
+            -   uses: actions/checkout@v7
+                with:
+                    persist-credentials: false
+
+            -   name: Setup .NET for Dependabot NuGet Sync
+                if: github.event_name == 'pull_request' && github.actor == 'dependabot[bot]'
+                uses: actions/setup-dotnet@v6
+                with:
+                    dotnet-version: "10.0.x"
+
+            -   name: Refresh NuGet Lock for Dependabot PR
+                if: github.event_name == 'pull_request' && github.actor == 'dependabot[bot]'
+                run: python3 nix/generate-nuget-deps.py
+
+            -   name: Install Nix
+                uses: DeterminateSystems/determinate-nix-action@v3
+
+            -   name: Cache Nix Store
+                uses: DeterminateSystems/magic-nix-cache-action@v15
+
+            -   name: Check Flake Evaluation
+                run: nix flake check --no-build
+
+            -   name: Build Package
+                run: nix build .#default --print-build-logs
+
+            -   name: Smoke Test Binary
+                run: ./result/bin/migurdex --version
+
+    sync-nuget-deps:
+        name: Sync Nix NuGet Lock
+        if: github.event_name == 'push' && github.actor != 'github-actions[bot]'
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        permissions:
+            contents: write
+            pull-requests: write
+        steps:
+            -   uses: actions/checkout@v7
+                with:
+                    ref: main
+
+            -   name: Setup .NET
+                uses: actions/setup-dotnet@v6
+                with:
+                    dotnet-version: "10.0.x"
+
+            -   name: Regenerate nix/nuget-deps.json
+                run: python3 nix/generate-nuget-deps.py
+
+            -   name: Commit or Open PR for nix/nuget-deps.json
+                env:
+                    GH_TOKEN: ${{ github.token }}
+                run: |
+                    if git diff --quiet nix/nuget-deps.json; then
+                      echo "nix/nuget-deps.json already up to date."
+                      exit 0
+                    fi
+                    git config user.name "github-actions[bot]"
+                    git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+                    git add nix/nuget-deps.json
+                    git commit -m "chore(nix): sync nuget-deps.json"
+                    if ! git push origin main; then
+                      BRANCH="chore/nix-nuget-deps-${GITHUB_RUN_NUMBER}"
+                      git checkout -b "$BRANCH"
+                      git push -f origin "$BRANCH"
+                      gh pr create \
+                        --base main \
+                        --head "$BRANCH" \
+                        --title "chore(nix): sync nuget-deps.json" \
+                        --body "Automated \`nix/nuget-deps.json\` sync after \`.csproj\` dependency changes on \`main\`." || true
+                    fi
