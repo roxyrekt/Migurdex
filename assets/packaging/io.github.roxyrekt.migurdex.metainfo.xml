@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.roxyrekt.migurdex</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+
+  <name>Migurdex</name>
+  <summary>Terminal-based Turkish anime search, streaming, and download tool</summary>
+  <summary xml:lang="tr">Türkçe anime sağlayıcılarında arama, izleme ve indirme aracı</summary>
+
+  <description>
+    <p>
+      Migurdex searches Turkish anime providers and lets you stream episodes with MPV or download
+      them with yt-dlp and ffmpeg directly from your terminal.
+    </p>
+    <p xml:lang="tr">
+      Migurdex, Türkçe anime sağlayıcılarında arama yapıp bölümleri MPV ile izlemeni veya
+      yt-dlp ve ffmpeg ile terminalden indirmeni sağlayan bir TUI ve komut satırı aracıdır.
+    </p>
+    <ul>
+      <li>Search across multiple Turkish anime providers with fuzzy filtering</li>
+      <li xml:lang="tr">Birden fazla Türkçe anime sağlayıcısında fuzzy filtreli arama</li>
+      <li>AniList and MyAnimeList metadata, season/episode mapping, and watch sync</li>
+      <li xml:lang="tr">AniList ve MyAnimeList bilgi, sezon/bölüm eşleştirme ve izleme durumu senkronu</li>
+      <li>Resume playback with MPV and download MP4/HLS streams with subtitles</li>
+      <li xml:lang="tr">MPV ile kaldığın yerden devam etme ve altyazılı MP4/HLS indirme</li>
+      <li>Discord RPC, provider ordering, history, favorites, and auto-selection rules</li>
+      <li xml:lang="tr">Discord RPC, sağlayıcı önceliklendirme, geçmiş, favoriler ve otomatik seçim kuralları</li>
+    </ul>
+  </description>
+
+  <developer id="io.github.roxyrekt">
+    <name>roxyrekt</name>
+  </developer>
+
+  <url type="homepage">https://github.com/roxyrekt/Migurdex</url>
+  <url type="bugtracker">https://github.com/roxyrekt/Migurdex/issues</url>
+  <url type="vcs-browser">https://github.com/roxyrekt/Migurdex</url>
+
+  <launchable type="desktop-id">migurdex.desktop</launchable>
+
+  <provides>
+    <binary>migurdex</binary>
+  </provides>
+
+  <categories>
+    <category>AudioVideo</category>
+    <category>Video</category>
+  </categories>
+
+  <keywords>
+    <keyword>anime</keyword>
+    <keyword>streaming</keyword>
+    <keyword>mpv</keyword>
+    <keyword>tui</keyword>
+    <keyword>cli</keyword>
+    <keyword>turkish</keyword>
+  </keywords>
+
+  <branding>
+    <color type="primary" scheme_preference="light">#f7768e</color>
+    <color type="primary" scheme_preference="dark">#1a1b26</color>
+  </branding>
+
+  <content_rating type="oars-1.1" />
+
+  <releases>
+    <release version="1.19.8" date="2026-12-02">
+      <url type="details">https://github.com/roxyrekt/Migurdex/releases/tag/v1.19.8</url>
+    </release>
+  </releases>
+</component>

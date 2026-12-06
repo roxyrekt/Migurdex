@@ -38,6 +38,8 @@ jobs:
 
         steps:
             -   uses: actions/checkout@v7
+                with:
+                    persist-credentials: false
 
             -   name: Setup .NET
                 uses: actions/setup-dotnet@v6
@@ -198,9 +200,10 @@ jobs:
             -   name: Build AppImage
                 if: matrix.os != 'windows-latest'
                 run: |
-                    mkdir -p Migurdex.AppDir
+                    mkdir -p Migurdex.AppDir/usr/share/metainfo
                     cp -a dist/cli dist/api Migurdex.AppDir/
                     cp -a assets/packaging/migurdex.desktop assets/packaging/migurdex.png Migurdex.AppDir/
+                    cp assets/packaging/io.github.roxyrekt.migurdex.metainfo.xml Migurdex.AppDir/usr/share/metainfo/
                     cp assets/packaging/migurdex.png Migurdex.AppDir/.DirIcon
                     cp assets/packaging/AppRun Migurdex.AppDir/AppRun
                     cp assets/packaging/migurdex-launcher.sh Migurdex.AppDir/migurdex
