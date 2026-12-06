@@ -200,7 +200,7 @@ public sealed class DatabaseMigrationAndConcurrencyTests
         {
             new()
             {
-                ProviderName         = "Anizium",
+                ProviderName         = "Anizm",
                 AnimeId              = "99",
                 EpisodeId            = "99|1|1",
                 AnimeTitle           = "Steins;Gate",
@@ -221,7 +221,7 @@ public sealed class DatabaseMigrationAndConcurrencyTests
             {
                 AnimeId      = "99",
                 AnimeTitle   = "Steins;Gate",
-                ProviderName = "Anizium",
+                ProviderName = "Anizm",
                 AddedAt      = DateTime.UtcNow
             }
         };
@@ -248,9 +248,9 @@ public sealed class DatabaseMigrationAndConcurrencyTests
 
         var mappings = new Dictionary<string, TrackerMappingEntry>
         {
-            ["anizium:99"] = new()
+            ["anizm:99"] = new()
             {
-                ProviderName  = "Anizium",
+                ProviderName  = "Anizm",
                 ProviderId    = "99",
                 AniListId     = "9253",
                 MyAnimeListId = "9253",
@@ -266,7 +266,7 @@ public sealed class DatabaseMigrationAndConcurrencyTests
         Assert.Equal("Steins;Gate", migratedHistory[0].AnimeTitle);
         Assert.True(File.Exists(Path.Combine(dir, "history.json.migrated.bak")));
 
-        Assert.True(db.IsFavorite("99", "Anizium"));
+        Assert.True(db.IsFavorite("99", "Anizm"));
         Assert.True(File.Exists(Path.Combine(dir, "favorites.json.migrated.bak")));
 
         var migratedSearches = db.GetSearchHistory();
@@ -277,7 +277,7 @@ public sealed class DatabaseMigrationAndConcurrencyTests
         Assert.Equal("token-abc", token!.AccessToken);
         Assert.True(File.Exists(Path.Combine(dir, "tokens.json.migrated.bak")));
 
-        Assert.True(db.TryGetTrackerMapping("Anizium", "99", out var mapping));
+        Assert.True(db.TryGetTrackerMapping("Anizm", "99", out var mapping));
         Assert.Equal("9253", mapping!.AniListId);
         Assert.True(File.Exists(Path.Combine(dir, "tracker_mappings.json.migrated.bak")));
     }

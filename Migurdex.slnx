@@ -10,8 +10,6 @@
         <Project Path="Plugins/Migurdex.Plugins.Animim/Migurdex.Plugins.Animim.csproj"/>
         <Project Path="Plugins/Migurdex.Plugins.Animecix/Migurdex.Plugins.Animecix.csproj"/>
         <Project Path="Plugins/Migurdex.Plugins.Animexe/Migurdex.Plugins.Animexe.csproj"/>
-        <Project Path="Plugins/Migurdex.Plugins.Animpow/Migurdex.Plugins.Animpow.csproj"/>
-        <Project Path="Plugins/Migurdex.Plugins.Anizium/Migurdex.Plugins.Anizium.csproj"/>
         <Project Path="Plugins/Migurdex.Plugins.Anizm/Migurdex.Plugins.Anizm.csproj"/>
         <Project Path="Plugins/Migurdex.Plugins.AsyaAnimeleri/Migurdex.Plugins.AsyaAnimeleri.csproj"/>
         <Project Path="Plugins/Migurdex.Plugins.CizgiMax/Migurdex.Plugins.CizgiMax.csproj"/>
