@@ -204,6 +204,19 @@ jobs:
                     cp -a dist/cli dist/api Migurdex.AppDir/
                     cp -a assets/packaging/migurdex.desktop assets/packaging/migurdex.png Migurdex.AppDir/
                     cp assets/packaging/io.github.roxyrekt.migurdex.metainfo.xml Migurdex.AppDir/usr/share/metainfo/
+                    python3 -c "
+                    import xml.etree.ElementTree as ET, datetime, os
+                    v = os.environ.get('VERSION', '').lstrip('v')
+                    if v and v != '0.0.0-dev':
+                        p = 'Migurdex.AppDir/usr/share/metainfo/io.github.roxyrekt.migurdex.metainfo.xml'
+                        t = ET.parse(p)
+                        r = t.getroot().find('releases')
+                        if r is not None and not any(x.get('version') == v for x in r.findall('release')):
+                            el = ET.Element('release', {'version': v, 'date': datetime.date.today().isoformat()})
+                            ET.SubElement(el, 'url', {'type': 'details'}).text = f'https://github.com/roxyrekt/Migurdex/releases/tag/v{v}'
+                            r.insert(0, el)
+                            t.write(p, encoding='utf-8', xml_declaration=True)
+                    "
                     cp assets/packaging/migurdex.png Migurdex.AppDir/.DirIcon
                     cp assets/packaging/AppRun Migurdex.AppDir/AppRun
                     cp assets/packaging/migurdex-launcher.sh Migurdex.AppDir/migurdex
