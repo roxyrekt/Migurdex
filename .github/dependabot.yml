@@ -5,6 +5,8 @@ updates:
         schedule:
             interval: "weekly"
             day: "monday"
+        cooldown:
+            default-days: 7
         open-pull-requests-limit: 5
         groups:
             microsoft-extensions:
@@ -19,6 +21,8 @@ updates:
         schedule:
             interval: "weekly"
             day: "monday"
+        cooldown:
+            default-days: 7
         open-pull-requests-limit: 5
         groups:
             tokio-stack:
@@ -31,6 +35,8 @@ updates:
         schedule:
             interval: "weekly"
             day: "monday"
+        cooldown:
+            default-days: 7
         open-pull-requests-limit: 5
         groups:
             actions:

@@ -94,33 +94,67 @@ public class UpdateService : IUpdateService
             return InstallType.AppImage;
         }
 
-        var baseDir = AppContext.BaseDirectory ?? string.Empty;
-
-        if (baseDir.Contains(".local/share/migurdex", StringComparison.OrdinalIgnoreCase))
-        {
-            return InstallType.Managed;
-        }
-
+        string? localAppData = null;
         try
         {
-            var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            if (!string.IsNullOrWhiteSpace(localAppData)
-                && baseDir.StartsWith(Path.Combine(localAppData, "Migurdex"),
-                                      StringComparison.OrdinalIgnoreCase))
-            {
-                return InstallType.Managed;
-            }
+            localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         }
         catch
         {
             // ignored
         }
 
-        if (baseDir.Contains("Migurdex.Cli", StringComparison.OrdinalIgnoreCase)
-            && (baseDir.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}",
-                                 StringComparison.OrdinalIgnoreCase)
-                || baseDir.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}",
-                                    StringComparison.OrdinalIgnoreCase)))
+        return ClassifyInstallPath(AppContext.BaseDirectory ?? string.Empty, localAppData);
+    }
+
+    internal static InstallType ClassifyInstallPath(string baseDir, string? localAppData = null)
+    {
+        if (string.IsNullOrWhiteSpace(baseDir))
+        {
+            return InstallType.Unknown;
+        }
+
+        var normalized = baseDir.Replace('\\', '/');
+
+        if (normalized.StartsWith("/nix/store/", StringComparison.Ordinal))
+        {
+            return InstallType.Nix;
+        }
+
+        if (normalized.StartsWith("/usr/lib/migurdex", StringComparison.OrdinalIgnoreCase)
+            || normalized.StartsWith("/usr/local/lib/migurdex", StringComparison.OrdinalIgnoreCase)
+            || normalized.StartsWith("/opt/migurdex", StringComparison.OrdinalIgnoreCase))
+        {
+            return InstallType.SystemPackage;
+        }
+
+        if (normalized.Contains("/scoop/apps/migurdex/", StringComparison.OrdinalIgnoreCase))
+        {
+            return InstallType.Scoop;
+        }
+
+        if (normalized.Contains("/winget/packages/", StringComparison.OrdinalIgnoreCase))
+        {
+            return InstallType.WinGet;
+        }
+
+        if (normalized.Contains(".local/share/migurdex", StringComparison.OrdinalIgnoreCase))
+        {
+            return InstallType.Managed;
+        }
+
+        if (!string.IsNullOrWhiteSpace(localAppData))
+        {
+            var managedRoot = localAppData.Replace('\\', '/').TrimEnd('/') + "/Migurdex";
+            if (normalized.StartsWith(managedRoot, StringComparison.OrdinalIgnoreCase))
+            {
+                return InstallType.Managed;
+            }
+        }
+
+        if (normalized.Contains("Migurdex.Cli", StringComparison.OrdinalIgnoreCase)
+            && (normalized.Contains("/bin/", StringComparison.OrdinalIgnoreCase)
+                || normalized.Contains("/obj/", StringComparison.OrdinalIgnoreCase)))
         {
             return InstallType.Source;
         }

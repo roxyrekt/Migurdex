@@ -117,6 +117,24 @@ public sealed class UpdateServiceTests
     }
 
     [Theory]
+    [InlineData("/nix/store/abcd1234-migurdex-1.0.0/lib/migurdex/cli/", null, InstallType.Nix)]
+    [InlineData("/usr/lib/migurdex/cli/", null, InstallType.SystemPackage)]
+    [InlineData("/usr/local/lib/migurdex/cli/", null, InstallType.SystemPackage)]
+    [InlineData("/opt/migurdex/cli/", null, InstallType.SystemPackage)]
+    [InlineData(@"C:\Users\roxy\scoop\apps\migurdex\current\", @"C:\Users\roxy\AppData\Local", InstallType.Scoop)]
+    [InlineData(@"C:\Users\roxy\AppData\Local\Microsoft\WinGet\Packages\roxyrekt.Migurdex_Microsoft.Winget.Source_8wekyb3d8bbwe\",
+                @"C:\Users\roxy\AppData\Local",
+                InstallType.WinGet)]
+    [InlineData("/home/roxy/.local/share/migurdex/cli/", null, InstallType.Managed)]
+    [InlineData(@"C:\Users\roxy\AppData\Local\Migurdex\", @"C:\Users\roxy\AppData\Local", InstallType.Managed)]
+    [InlineData("/home/roxy/Dev/Migurdex/Migurdex.Cli/bin/Debug/net10.0/", null, InstallType.Source)]
+    [InlineData("/tmp/random-dir/", null, InstallType.Unknown)]
+    public void ClassifyInstallPath_DetectsPackageManagers(string path, string? localAppData, InstallType expected)
+    {
+        Assert.Equal(expected, UpdateService.ClassifyInstallPath(path, localAppData));
+    }
+
+    [Theory]
     [InlineData("nightly", true)]
     [InlineData("stable", false)]
     [InlineData("prerelease", false)]

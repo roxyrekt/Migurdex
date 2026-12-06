@@ -92,6 +92,28 @@ irm https://raw.githubusercontent.com/roxyrekt/Migurdex/main/install.ps1 | % { &
 irm https://raw.githubusercontent.com/roxyrekt/Migurdex/main/install.ps1 | % { & ([scriptblock]::Create($_)) -Purge }
 ```
 
+### Paket yöneticileri
+
+**Windows (Scoop):**
+
+```powershell
+scoop bucket add migurdex https://github.com/roxyrekt/Migurdex
+scoop install migurdex/migurdex
+```
+
+**Nix / NixOS (`flake.nix`):**
+
+```bash
+# Doğrudan çalıştır
+nix run github:roxyrekt/Migurdex
+
+# Profile kur
+nix profile install github:roxyrekt/Migurdex
+
+# Geliştirme ortamı
+nix develop
+```
+
 ### Elle kurulum
 
 [Releases](https://github.com/roxyrekt/Migurdex/releases) sayfasından platformunun paketini indir:
@@ -102,19 +124,29 @@ irm https://raw.githubusercontent.com/roxyrekt/Migurdex/main/install.ps1 | % { &
 | Linux aarch64 | `migurdex-linux-arm64.tar.gz` | `migurdex-aarch64.AppImage` |
 | Windows x64   | `migurdex-win-x64.tar.gz`     | —                           |
 
-`.tar.gz` tek arşiv formatı: Linux, macOS ve Windows 10+ sistem `tar`'ı ile açılır. Paket CLI'yi `cli/`
+`.tar.gz` ana arşiv formatıdır: Linux, macOS ve Windows 10+ sistem `tar`'ı ile açılır. Paket CLI'yi `cli/`
 altına, API'yi `api/` altına açar; paylaşılan .NET dosyaları **hardlink** olduğu için diskte tek kopya
-kalır (≈129 MB). Yanında tek bir `sha256sums.txt` yayınlanır.
-
-Windows'ta ek olarak `migurdex-win-x64.zip` de yayınlanır: v1.17.0 ve öncesi istemciler yalnızca zip
-tanıdığı için otomatik güncelleyemiyor. Zip hardlink taşımadığı için daha büyüktür (≈91 MB) ve bir
-sonraki sürümde kaldırılacaktır. Yeni kurulumlarda `tar.gz` kullan.
+kalır (≈129 MB). Yanında tek bir `sha256sums.txt` yayınlanır. Windows'ta ayrıca Scoop için
+`migurdex-win-x64.zip` yayınlanır.
 
 AppImage:
 
 ```bash
 chmod +x migurdex-x86_64.AppImage
 ./migurdex-x86_64.AppImage
+```
+
+### Doğrulama (SLSA Build Provenance & SBOM)
+
+Tüm sürüm dosyaları GitHub Actions üzerinden SLSA build provenance ve imzalı SPDX SBOM ile doğrulanır. İndirdiğin
+paketin bu repodaki resmi iş akışından üretildiğini [GitHub CLI](https://cli.github.com/) ile doğrulayabilirsin:
+
+```bash
+# Build provenance (SLSA)
+gh attestation verify migurdex-linux-x64.tar.gz --repo roxyrekt/Migurdex
+
+# SBOM (SPDX)
+gh attestation verify migurdex-linux-x64.tar.gz --repo roxyrekt/Migurdex --predicate-type https://spdx.dev/Document
 ```
 
 ## Gereksinimler
