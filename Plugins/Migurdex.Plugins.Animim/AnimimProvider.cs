@@ -2,7 +2,7 @@ using Microsoft.Extensions.Logging;
 using Migurdex.Shared.Enums;
 using Migurdex.Shared.Interfaces;
 using Migurdex.Shared.Models;
-using System.Collections.Concurrent;
+using Migurdex.Shared.Update;
 using System.Globalization;
 using System.Net;
 using System.Text.Json;
@@ -11,19 +11,20 @@ namespace Migurdex.Plugins.Animim;
 
 public class AnimimProvider : IAnimeProvider
 {
-    private readonly ConcurrentDictionary<string, string> _fansubCache = new();
-    private readonly HttpClient                           _httpClient;
-    private readonly ILogger<AnimimProvider>              _logger;
+    private const string ApiUrl = "https://api.animim.app/api/v1/migurdex";
+
+    private readonly HttpClient              _httpClient;
+    private readonly ILogger<AnimimProvider> _logger;
+    private readonly string                  _userAgent;
 
     public AnimimProvider(ISharedBridge bridge)
     {
-        _httpClient = bridge.CreateHttpClient();
+        _userAgent  = BuildUserAgent();
+        _httpClient = bridge.CreateHttpClient(o => o.SkipDefaultHeaders = true);
         _logger     = bridge.CreateLogger<AnimimProvider>();
 
-        _httpClient.DefaultRequestHeaders.Remove("User-Agent");
-        _httpClient.DefaultRequestHeaders.TryAddWithoutValidation(
-            "User-Agent",
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36");
+        _httpClient.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", _userAgent);
+        _httpClient.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/json");
     }
 
     public string       Name    => "Animim";
@@ -32,34 +33,45 @@ public class AnimimProvider : IAnimeProvider
 
     public async Task<List<SearchResult>> SearchAsync(string query, CancellationToken cancellationToken = default)
     {
+        var trimmed = query?.Trim() ?? string.Empty;
+        if (trimmed.Length < 2)
+        {
+            return [];
+        }
+
+        if (trimmed.Length > 120)
+        {
+            trimmed = trimmed[..120];
+        }
+
         try
         {
-            var       url      = $"{BaseUrl}/api/search?q={Uri.EscapeDataString(query)}";
-            using var response = await _httpClient.GetAsync(url, cancellationToken);
-            response.EnsureSuccessStatusCode();
+            var       url      = $"{ApiUrl}/search?q={Uri.EscapeDataString(trimmed)}&limit=25";
+            using var response = await SendApiGetAsync(url, cancellationToken);
 
             var       json = await response.Content.ReadAsStringAsync(cancellationToken);
             using var doc  = JsonDocument.Parse(json);
 
-            if (!doc.RootElement.TryGetProperty("anime", out var animeArr) || animeArr.ValueKind != JsonValueKind.Array)
+            if (!doc.RootElement.TryGetProperty("results", out var resultsArr)
+                || resultsArr.ValueKind != JsonValueKind.Array)
             {
                 return [];
             }
 
             var results = new List<SearchResult>();
-            foreach (var item in animeArr.EnumerateArray())
+            foreach (var item in resultsArr.EnumerateArray())
             {
-                var id = item.TryGetProperty("_id", out var idProp) ? idProp.GetString() : null;
+                var id = GetStringProperty(item, "id");
                 if (string.IsNullOrEmpty(id))
                 {
                     continue;
                 }
 
-                var title = item.TryGetProperty("title", out var titleProp) ? titleProp.GetString() ?? "" : "";
-                var originalTitle =
-                    item.TryGetProperty("originalTitle", out var origProp) ? origProp.GetString() : null;
-                var englishTitle = item.TryGetProperty("englishTitle", out var engProp) ? engProp.GetString() : null;
-                var cover        = item.TryGetProperty("cover", out var coverProp) ? coverProp.GetString() : null;
+                var title         = GetStringProperty(item, "title") ?? string.Empty;
+                var originalTitle = GetStringProperty(item, "originalTitle");
+                var englishTitle  = GetStringProperty(item, "englishTitle");
+                var cover         = GetStringProperty(item, "cover");
+                var itemUrl       = GetStringProperty(item, "url");
 
                 double? rating = null;
                 if (item.TryGetProperty("rating", out var ratingProp) && ratingProp.ValueKind == JsonValueKind.Number)
@@ -68,17 +80,15 @@ public class AnimimProvider : IAnimeProvider
                 }
 
                 string? year = null;
-                if (item.TryGetProperty("releaseYear", out var yearProp))
+                if (item.TryGetProperty("releaseYear", out var yearProp)
+                    && yearProp.ValueKind is not JsonValueKind.Null and not JsonValueKind.Undefined)
                 {
                     year = yearProp.ValueKind == JsonValueKind.Number
-                               ? yearProp.GetInt32().ToString()
+                               ? yearProp.GetInt32().ToString(CultureInfo.InvariantCulture)
                                : yearProp.GetString();
                 }
 
-                var typeStr = item.TryGetProperty("type", out var typeProp) ? typeProp.GetString() : null;
-                var format = string.Equals(typeStr, "Movie", StringComparison.OrdinalIgnoreCase)
-                                 ? ContentFormat.Movie
-                                 : ContentFormat.Tv;
+                var format = ParseFormat(GetStringProperty(item, "type"));
 
                 results.Add(new SearchResult
                 {
@@ -90,7 +100,7 @@ public class AnimimProvider : IAnimeProvider
                     Score        = rating,
                     Year         = year,
                     Format       = format,
-                    Url          = $"{BaseUrl}/anime/{id}",
+                    Url          = !string.IsNullOrWhiteSpace(itemUrl) ? itemUrl : $"{BaseUrl}/anime/{id}",
                     ProviderName = Name,
                     Type         = ProviderType.Anime
                 });
@@ -111,26 +121,26 @@ public class AnimimProvider : IAnimeProvider
 
     public async Task<AnimeDetails> GetDetailsAsync(string animeId, CancellationToken cancellationToken = default)
     {
+        if (string.IsNullOrWhiteSpace(animeId))
+        {
+            throw new ArgumentException("Anime ID boş olamaz.", nameof(animeId));
+        }
+
         try
         {
-            var       animeUrl  = $"{BaseUrl}/api/animes/{animeId}";
-            using var animeResp = await _httpClient.GetAsync(animeUrl, cancellationToken);
-            animeResp.EnsureSuccessStatusCode();
+            var       animeUrl  = $"{ApiUrl}/animes/{Uri.EscapeDataString(animeId.Trim())}";
+            using var animeResp = await SendApiGetAsync(animeUrl, cancellationToken);
 
             var       animeJson = await animeResp.Content.ReadAsStringAsync(cancellationToken);
             using var animeDoc  = JsonDocument.Parse(animeJson);
             var       root      = animeDoc.RootElement;
 
-            var title         = root.TryGetProperty("title", out var titleProp) ? titleProp.GetString() ?? "" : "";
-            var description   = root.TryGetProperty("description", out var descProp) ? descProp.GetString() ?? "" : "";
-            var cover         = root.TryGetProperty("cover", out var coverProp) ? coverProp.GetString() : null;
-            var originalTitle = root.TryGetProperty("originalTitle", out var origProp) ? origProp.GetString() : null;
-            var englishTitle  = root.TryGetProperty("englishTitle", out var engProp) ? engProp.GetString() : null;
-
-            var typeStr = root.TryGetProperty("type", out var typeProp) ? typeProp.GetString() : null;
-            var format = string.Equals(typeStr, "Movie", StringComparison.OrdinalIgnoreCase)
-                             ? ContentFormat.Movie
-                             : ContentFormat.Tv;
+            var title         = GetStringProperty(root, "title") ?? string.Empty;
+            var description   = GetStringProperty(root, "description") ?? string.Empty;
+            var cover         = GetStringProperty(root, "cover");
+            var originalTitle = GetStringProperty(root, "originalTitle");
+            var englishTitle  = GetStringProperty(root, "englishTitle");
+            var format        = ParseFormat(GetStringProperty(root, "type"));
 
             var details = new AnimeDetails
             {
@@ -142,93 +152,73 @@ public class AnimimProvider : IAnimeProvider
                 Format       = format
             };
 
-            string? malId = null;
-            if (root.TryGetProperty("malId", out var malProp)
-                && malProp.ValueKind is not JsonValueKind.Null and not JsonValueKind.Undefined)
-            {
-                malId = malProp.ValueKind == JsonValueKind.Number ? malProp.GetInt64().ToString() : malProp.GetString();
-            }
-
-            string? aniListId = null;
-            if (root.TryGetProperty("aniListId", out var aniProp)
-                && aniProp.ValueKind is not JsonValueKind.Null and not JsonValueKind.Undefined)
-            {
-                aniListId = aniProp.ValueKind == JsonValueKind.Number
-                                ? aniProp.GetInt64().ToString()
-                                : aniProp.GetString();
-            }
+            var malId     = GetIdStringProperty(root, "malId");
+            var aniListId = GetIdStringProperty(root, "aniListId");
 
             if (!string.IsNullOrWhiteSpace(malId) || !string.IsNullOrWhiteSpace(aniListId))
             {
                 details.SeasonMappings.Add(new SeasonMapping
                 {
                     SeasonNumber  = 1,
-                    MyAnimeListId = string.IsNullOrWhiteSpace(malId) ? null : malId,
-                    AniListId     = string.IsNullOrWhiteSpace(aniListId) ? null : aniListId
+                    MyAnimeListId = malId,
+                    AniListId     = aniListId
                 });
             }
 
-            var       epUrl  = $"{BaseUrl}/api/episodes?animeId={animeId}";
-            using var epResp = await _httpClient.GetAsync(epUrl, cancellationToken);
-            if (epResp.StatusCode != HttpStatusCode.NotFound)
+            if (root.TryGetProperty("episodes", out var episodesArr)
+                && episodesArr.ValueKind == JsonValueKind.Array)
             {
-                epResp.EnsureSuccessStatusCode();
-            }
-
-            if (epResp.IsSuccessStatusCode)
-            {
-                var       epJson = await epResp.Content.ReadAsStringAsync(cancellationToken);
-                using var epDoc  = JsonDocument.Parse(epJson);
-                if (epDoc.RootElement.ValueKind == JsonValueKind.Array)
+                foreach (var item in episodesArr.EnumerateArray())
                 {
-                    foreach (var item in epDoc.RootElement.EnumerateArray())
+                    var epId = GetStringProperty(item, "id");
+                    if (string.IsNullOrEmpty(epId))
                     {
-                        var epId = item.TryGetProperty("_id", out var epIdProp) ? epIdProp.GetString() : null;
-                        if (string.IsNullOrEmpty(epId))
-                        {
-                            continue;
-                        }
-
-                        var epTitle = item.TryGetProperty("title", out var tProp) ? tProp.GetString() ?? "" : "";
-
-                        double epNum = 0;
-                        if (item.TryGetProperty("number", out var numProp))
-                        {
-                            if (numProp.ValueKind == JsonValueKind.Number)
-                            {
-                                epNum = numProp.GetDouble();
-                            }
-                            else if (double.TryParse(numProp.GetString(),
-                                                     CultureInfo.InvariantCulture,
-                                                     out var parsedNum))
-                            {
-                                epNum = parsedNum;
-                            }
-                        }
-
-                        int? season = null;
-                        if (item.TryGetProperty("seasonNumber", out var sProp))
-                        {
-                            if (sProp.ValueKind == JsonValueKind.Number)
-                            {
-                                season = sProp.GetInt32();
-                            }
-                            else if (int.TryParse(sProp.GetString(),
-                                                  CultureInfo.InvariantCulture,
-                                                  out var parsedSeason))
-                            {
-                                season = parsedSeason;
-                            }
-                        }
-
-                        details.Episodes.Add(new Episode
-                        {
-                            Id     = epId,
-                            Title  = epTitle,
-                            Number = epNum,
-                            Season = season
-                        });
+                        continue;
                     }
+
+                    var epTitle = GetStringProperty(item, "title") ?? string.Empty;
+
+                    double epNum = 0;
+                    if (item.TryGetProperty("number", out var numProp))
+                    {
+                        if (numProp.ValueKind == JsonValueKind.Number)
+                        {
+                            epNum = numProp.GetDouble();
+                        }
+                        else if (numProp.ValueKind == JsonValueKind.String
+                                 && double.TryParse(numProp.GetString(),
+                                                    NumberStyles.Float,
+                                                    CultureInfo.InvariantCulture,
+                                                    out var parsedNum))
+                        {
+                            epNum = parsedNum;
+                        }
+                    }
+
+                    int? season = null;
+                    if (item.TryGetProperty("seasonNumber", out var sProp))
+                    {
+                        if (sProp.ValueKind == JsonValueKind.Number)
+                        {
+                            season = sProp.GetInt32();
+                        }
+                        else if (sProp.ValueKind == JsonValueKind.String
+                                 && int.TryParse(sProp.GetString(),
+                                                 NumberStyles.Integer,
+                                                 CultureInfo.InvariantCulture,
+                                                 out var parsedSeason))
+                        {
+                            season = parsedSeason;
+                        }
+                    }
+
+                    details.Episodes.Add(new Episode
+                    {
+                        Id     = epId,
+                        Title  = epTitle,
+                        Number = epNum,
+                        Season = season
+                    });
                 }
             }
 
@@ -247,34 +237,47 @@ public class AnimimProvider : IAnimeProvider
 
     public async Task<List<string>> GetGroupsAsync(string episodeId, CancellationToken cancellationToken = default)
     {
+        if (string.IsNullOrWhiteSpace(episodeId))
+        {
+            return [];
+        }
+
         try
         {
-            var       url      = $"{BaseUrl}/api/episodes/{episodeId}";
-            using var response = await _httpClient.GetAsync(url, cancellationToken);
-            response.EnsureSuccessStatusCode();
+            var       url      = $"{ApiUrl}/episodes/{Uri.EscapeDataString(episodeId.Trim())}/sources";
+            using var response = await SendApiGetAsync(url, cancellationToken);
 
             var       json = await response.Content.ReadAsStringAsync(cancellationToken);
             using var doc  = JsonDocument.Parse(json);
 
-            if (!doc.RootElement.TryGetProperty("fanSubVideos", out var fanSubsArr)
-                || fanSubsArr.ValueKind != JsonValueKind.Array)
+            var groups = new List<string>();
+            if (doc.RootElement.TryGetProperty("groups", out var groupsArr)
+                && groupsArr.ValueKind == JsonValueKind.Array)
             {
-                return [];
+                foreach (var entry in groupsArr.EnumerateArray())
+                {
+                    if (entry.ValueKind == JsonValueKind.String)
+                    {
+                        var groupName = entry.GetString();
+                        if (!string.IsNullOrWhiteSpace(groupName))
+                        {
+                            groups.Add(groupName);
+                        }
+                    }
+                }
             }
 
-            var groups = new List<string>();
-            foreach (var item in fanSubsArr.EnumerateArray())
+            if (groups.Count == 0
+                && doc.RootElement.TryGetProperty("sources", out var sourcesArr)
+                && sourcesArr.ValueKind == JsonValueKind.Array)
             {
-                var fanSubId = item.TryGetProperty("fanSubId", out var idProp) ? idProp.GetString() : null;
-                if (string.IsNullOrWhiteSpace(fanSubId))
+                foreach (var item in sourcesArr.EnumerateArray())
                 {
-                    continue;
-                }
-
-                var name = await GetFansubNameAsync(fanSubId, cancellationToken);
-                if (!string.IsNullOrWhiteSpace(name))
-                {
-                    groups.Add(name);
+                    var fansubName = GetStringProperty(item, "fansubName");
+                    if (!string.IsNullOrWhiteSpace(fansubName))
+                    {
+                        groups.Add(fansubName);
+                    }
                 }
             }
 
@@ -295,34 +298,45 @@ public class AnimimProvider : IAnimeProvider
         string?                                                      group             = null,
         CancellationToken                                            cancellationToken = default)
     {
+        if (string.IsNullOrWhiteSpace(episodeId))
+        {
+            return [];
+        }
+
         try
         {
-            var       url      = $"{BaseUrl}/api/episodes/{episodeId}";
-            using var response = await _httpClient.GetAsync(url, cancellationToken);
-            response.EnsureSuccessStatusCode();
+            var trimmedGroup = string.IsNullOrWhiteSpace(group) ? null : group.Trim();
+            var url          = $"{ApiUrl}/episodes/{Uri.EscapeDataString(episodeId.Trim())}/sources";
+            if (trimmedGroup is not null)
+            {
+                url += $"?group={Uri.EscapeDataString(trimmedGroup)}";
+            }
+
+            using var response = await SendApiGetAsync(url, cancellationToken);
 
             var       json = await response.Content.ReadAsStringAsync(cancellationToken);
             using var doc  = JsonDocument.Parse(json);
 
-            if (!doc.RootElement.TryGetProperty("fanSubVideos", out var fanSubsArr)
-                || fanSubsArr.ValueKind != JsonValueKind.Array)
+            if (!doc.RootElement.TryGetProperty("sources", out var sourcesArr)
+                || sourcesArr.ValueKind != JsonValueKind.Array)
             {
                 return [];
             }
 
             var sources = new List<VideoSource>();
-            foreach (var item in fanSubsArr.EnumerateArray())
+            foreach (var item in sourcesArr.EnumerateArray())
             {
-                var fanSubId = item.TryGetProperty("fanSubId", out var idProp) ? idProp.GetString() : null;
-                if (string.IsNullOrWhiteSpace(fanSubId))
+                var fansubName = GetStringProperty(item, "fansubName");
+                if (string.IsNullOrWhiteSpace(fansubName))
                 {
-                    continue;
+                    var fansubId = GetStringProperty(item, "fansubId");
+                    fansubName = !string.IsNullOrWhiteSpace(fansubId)
+                                     ? (fansubId.Length > 8 ? fansubId[..8] : fansubId)
+                                     : Name;
                 }
 
-                var fansubName = await GetFansubNameAsync(fanSubId, cancellationToken);
-
-                if (!string.IsNullOrWhiteSpace(group)
-                    && !string.Equals(fansubName, group, StringComparison.OrdinalIgnoreCase))
+                if (trimmedGroup is not null
+                    && !string.Equals(fansubName, trimmedGroup, StringComparison.OrdinalIgnoreCase))
                 {
                     continue;
                 }
@@ -337,9 +351,63 @@ public class AnimimProvider : IAnimeProvider
 
                 foreach (var videoEntry in videoUrlsArr.EnumerateArray())
                 {
-                    AddSourceIfValid(sources, videoEntry, "1080p_url", "1080p", fansubName, subtitles);
-                    AddSourceIfValid(sources, videoEntry, "720p_url", "720p", fansubName, subtitles);
-                    AddSourceIfValid(sources, videoEntry, "480p_url", "480p", fansubName, subtitles);
+                    if (videoEntry.ValueKind != JsonValueKind.Object)
+                    {
+                        continue;
+                    }
+
+                    var identifier = GetStringProperty(videoEntry, "identifier");
+                    var hoster = !string.IsNullOrWhiteSpace(identifier)
+                                 && !identifier.Equals("animim", StringComparison.OrdinalIgnoreCase)
+                                     ? identifier
+                                     : Name;
+
+                    var videoType = ParseVideoType(GetStringProperty(videoEntry, "type"));
+
+                    var added1080 = AddSourceIfValid(sources,
+                                                     videoEntry,
+                                                     "1080p_url",
+                                                     "1080p",
+                                                     videoType,
+                                                     hoster,
+                                                     fansubName,
+                                                     subtitles);
+                    if (!added1080)
+                    {
+                        AddSourceIfValid(sources,
+                                         videoEntry,
+                                         "original_url",
+                                         "1080p",
+                                         videoType,
+                                         hoster,
+                                         fansubName,
+                                         subtitles);
+                    }
+
+                    AddSourceIfValid(sources,
+                                     videoEntry,
+                                     "720p_url",
+                                     "720p",
+                                     videoType,
+                                     hoster,
+                                     fansubName,
+                                     subtitles);
+                    AddSourceIfValid(sources,
+                                     videoEntry,
+                                     "480p_url",
+                                     "480p",
+                                     videoType,
+                                     hoster,
+                                     fansubName,
+                                     subtitles);
+                    AddSourceIfValid(sources,
+                                     videoEntry,
+                                     "360p_url",
+                                     "360p",
+                                     videoType,
+                                     hoster,
+                                     fansubName,
+                                     subtitles);
                 }
             }
 
@@ -356,74 +424,83 @@ public class AnimimProvider : IAnimeProvider
         }
     }
 
-    private async Task<string> GetFansubNameAsync(string fanSubId, CancellationToken cancellationToken)
+    private async Task<HttpResponseMessage> SendApiGetAsync(string url, CancellationToken cancellationToken)
     {
-        if (_fansubCache.TryGetValue(fanSubId, out var cachedName))
-        {
-            return cachedName;
-        }
-
+        var response = await _httpClient.GetAsync(url, cancellationToken);
         try
         {
-            var       url      = $"{BaseUrl}/api/fansubs/{fanSubId}";
-            using var response = await _httpClient.GetAsync(url, cancellationToken);
-            if (response.IsSuccessStatusCode)
+            if (response.StatusCode == HttpStatusCode.TooManyRequests)
             {
-                var       json = await response.Content.ReadAsStringAsync(cancellationToken);
-                using var doc  = JsonDocument.Parse(json);
-                if (doc.RootElement.TryGetProperty("name", out var nameProp)
-                    && nameProp.ValueKind == JsonValueKind.String)
-                {
-                    var name = nameProp.GetString();
-                    if (!string.IsNullOrWhiteSpace(name))
-                    {
-                        _fansubCache[fanSubId] = name;
-                        return name;
-                    }
-                }
+                throw new HttpRequestException("Animim hız sınırına takıldı.", null, HttpStatusCode.TooManyRequests);
             }
+
+            response.EnsureSuccessStatusCode();
+            return response;
         }
-        catch (OperationCanceledException)
+        catch
         {
+            response.Dispose();
             throw;
         }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Failed to resolve fansub name for {FanSubId}", fanSubId);
-        }
-
-        return fanSubId.Length > 8 ? fanSubId[..8] : fanSubId;
     }
 
-    private static void AddSourceIfValid(List<VideoSource> sources,
-        JsonElement                                        videoEntry,
-        string                                             propertyName,
-        string                                             quality,
-        string                                             fansubName,
-        List<Subtitle>?                                    subtitles = null)
+    private static string BuildUserAgent()
     {
-        if (videoEntry.TryGetProperty(propertyName, out var urlProp)
-            && urlProp.ValueKind == JsonValueKind.String)
+        var version = AppInfo.GetVersion();
+        if (string.IsNullOrWhiteSpace(version) || version.StartsWith("0.0.0", StringComparison.Ordinal))
         {
-            var url = urlProp.GetString();
-            if (!string.IsNullOrWhiteSpace(url))
-            {
-                sources.Add(new VideoSource
-                {
-                    Url       = url,
-                    Quality   = quality,
-                    Type      = VideoType.Mp4,
-                    Hoster    = "Animim",
-                    Group     = fansubName,
-                    Subtitles = subtitles is { Count: > 0 } ? new List<Subtitle>(subtitles) : null
-                });
-            }
+            version = "0.0.0-dev";
         }
+
+        return $"Migurdex/{version}";
     }
 
-    private static List<Subtitle>? ParseSubtitles(JsonElement fanSubVideo)
+    private Dictionary<string, string> CreateClientHeaders()
     {
-        if (!fanSubVideo.TryGetProperty("assSubtitles", out var subsArr)
+        return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["User-Agent"] = _userAgent
+        };
+    }
+
+    private bool AddSourceIfValid(List<VideoSource> sources,
+        JsonElement                                 videoEntry,
+        string                                      propertyName,
+        string                                      quality,
+        VideoType                                   videoType,
+        string                                      hoster,
+        string                                      fansubName,
+        List<Subtitle>?                             subtitles)
+    {
+        if (!videoEntry.TryGetProperty(propertyName, out var urlProp)
+            || urlProp.ValueKind != JsonValueKind.String)
+        {
+            return false;
+        }
+
+        var url = urlProp.GetString();
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            return false;
+        }
+
+        sources.Add(new VideoSource
+        {
+            Url       = url,
+            Quality   = quality,
+            Type      = videoType,
+            Hoster    = hoster,
+            Group     = fansubName,
+            Headers   = CreateClientHeaders(),
+            Subtitles = subtitles is { Count: > 0 } ? new List<Subtitle>(subtitles) : null
+        });
+
+        return true;
+    }
+
+    private List<Subtitle>? ParseSubtitles(JsonElement sourceEntry)
+    {
+        if (!sourceEntry.TryGetProperty("assSubtitles", out var subsArr)
             || subsArr.ValueKind != JsonValueKind.Array)
         {
             return null;
@@ -437,14 +514,14 @@ public class AnimimProvider : IAnimeProvider
                 continue;
             }
 
-            var url = sub.TryGetProperty("url", out var urlProp) ? urlProp.GetString() : null;
+            var url = GetStringProperty(sub, "url");
             if (string.IsNullOrWhiteSpace(url))
             {
                 continue;
             }
 
-            var language = sub.TryGetProperty("language", out var langProp) ? langProp.GetString() : null;
-            var fileName = sub.TryGetProperty("fileName", out var nameProp) ? nameProp.GetString() : null;
+            var language = GetStringProperty(sub, "language");
+            var fileName = GetStringProperty(sub, "fileName");
             var format   = GetSubtitleFormat(url, fileName);
 
             result ??= new List<Subtitle>();
@@ -452,12 +529,58 @@ public class AnimimProvider : IAnimeProvider
             {
                 Url      = url,
                 Language = string.IsNullOrWhiteSpace(language) ? "tr" : language,
-                Label    = fileName ?? "Altyazı",
-                Format   = format
+                Label    = !string.IsNullOrWhiteSpace(fileName) ? fileName : "Altyazı",
+                Format   = format,
+                Headers  = CreateClientHeaders()
             });
         }
 
         return result;
+    }
+
+    private static ContentFormat ParseFormat(string? typeStr)
+    {
+        if (string.IsNullOrWhiteSpace(typeStr))
+        {
+            return ContentFormat.Tv;
+        }
+
+        return typeStr.Trim().ToUpperInvariant() switch
+        {
+            "MOVIE"   => ContentFormat.Movie,
+            "OVA"     => ContentFormat.Ova,
+            "SPECIAL" => ContentFormat.Special,
+            _         => ContentFormat.Tv
+        };
+    }
+
+    private static VideoType ParseVideoType(string? typeStr)
+    {
+        return string.Equals(typeStr, "hls", StringComparison.OrdinalIgnoreCase)
+                   ? VideoType.M3U8
+                   : VideoType.Mp4;
+    }
+
+    private static string? GetStringProperty(JsonElement obj, string propertyName)
+    {
+        return obj.TryGetProperty(propertyName, out var prop) && prop.ValueKind == JsonValueKind.String
+                   ? prop.GetString()
+                   : null;
+    }
+
+    private static string? GetIdStringProperty(JsonElement obj, string propertyName)
+    {
+        if (!obj.TryGetProperty(propertyName, out var prop)
+            || prop.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+        {
+            return null;
+        }
+
+        var raw = prop.ValueKind == JsonValueKind.Number
+                      ? prop.GetInt64().ToString(CultureInfo.InvariantCulture)
+                      : prop.GetString();
+
+        return string.IsNullOrWhiteSpace(raw) ? null : raw;
     }
 
     private static string GetSubtitleFormat(string url, string? fileName)
