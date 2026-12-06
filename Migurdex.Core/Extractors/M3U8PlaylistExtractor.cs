@@ -159,13 +159,12 @@ public partial class M3U8PlaylistExtractor : IExtractor
 
             if (client is null)
             {
-                var userAgent =
-                    headers?.TryGetValue("User-Agent", out var customUa) == true
-                    && !string.IsNullOrWhiteSpace(customUa)
-                        ? customUa
-                        : "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:151.0) Gecko/20100101 Firefox/151.0";
+                if (!HasHeader(headers, "User-Agent"))
+                {
+                    request.Headers.TryAddWithoutValidation("User-Agent",
+                                                            "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:151.0) Gecko/20100101 Firefox/151.0");
+                }
 
-                request.Headers.TryAddWithoutValidation("User-Agent", userAgent);
                 request.Headers.Add("Accept", "*/*");
                 request.Headers.Add("Accept-Language", "en-US,en;q=0.9");
             }
@@ -451,8 +450,12 @@ public partial class M3U8PlaylistExtractor : IExtractor
             using var request = new HttpRequestMessage(HttpMethod.Get, variantUrl);
             if (client is null)
             {
-                request.Headers.TryAddWithoutValidation("User-Agent",
-                                                        "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:151.0) Gecko/20100101 Firefox/151.0");
+                if (!HasHeader(headers, "User-Agent"))
+                {
+                    request.Headers.TryAddWithoutValidation("User-Agent",
+                                                            "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:151.0) Gecko/20100101 Firefox/151.0");
+                }
+
                 request.Headers.Add("Accept", "*/*");
             }
 
@@ -559,7 +562,7 @@ public partial class M3U8PlaylistExtractor : IExtractor
             var       http = client ?? _httpClient;
             using var req  = new HttpRequestMessage(HttpMethod.Get, segmentUrl);
             req.Headers.TryAddWithoutValidation("Range", "bytes=0-65535");
-            if (client is null)
+            if (client is null && !HasHeader(headers, "User-Agent"))
             {
                 req.Headers.TryAddWithoutValidation("User-Agent",
                                                     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36");
@@ -588,5 +591,24 @@ public partial class M3U8PlaylistExtractor : IExtractor
         }
 
         return null;
+    }
+
+    private static bool HasHeader(IDictionary<string, string>? headers, string name)
+    {
+        if (headers is null)
+        {
+            return false;
+        }
+
+        foreach (var kvp in headers)
+        {
+            if (string.Equals(kvp.Key, name, StringComparison.OrdinalIgnoreCase)
+                && !string.IsNullOrWhiteSpace(kvp.Value))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

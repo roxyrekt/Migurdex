@@ -77,10 +77,20 @@ public class MpvPlayerService : IMpvPlayerService
             var headerList = new List<string>();
             foreach (var kvp in headers)
             {
+                if (string.Equals(kvp.Key, "User-Agent", StringComparison.OrdinalIgnoreCase)
+                    && !string.IsNullOrWhiteSpace(kvp.Value))
+                {
+                    argList.Add($"--user-agent={kvp.Value}");
+                    continue;
+                }
+
                 headerList.Add($"{kvp.Key}: {kvp.Value}");
             }
 
-            argList.Add($"--http-header-fields={string.Join(",", headerList)}");
+            if (headerList.Count > 0)
+            {
+                argList.Add($"--http-header-fields={string.Join(",", headerList)}");
+            }
         }
 
         var     tempFiles  = new List<string>();
