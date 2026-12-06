@@ -146,7 +146,7 @@ paketin bu repodaki resmi iş akışından üretildiğini [GitHub CLI](https://c
 gh attestation verify migurdex-linux-x64.tar.gz --repo roxyrekt/Migurdex
 
 # SBOM (SPDX)
-gh attestation verify migurdex-linux-x64.tar.gz --repo roxyrekt/Migurdex --predicate-type https://spdx.dev/Document
+gh attestation verify migurdex-linux-x64.tar.gz --repo roxyrekt/Migurdex --predicate-type https://spdx.dev/Document/v2.3
 ```
 
 ## Gereksinimler
