@@ -3,7 +3,7 @@ name: Nightly
 on:
     push:
         branches: [ "main" ]
-        paths-ignore: [ "**.md", "LICENSE", "bucket/**", ".github/release.yml", ".github/workflows/smoke.yml" ]
+        paths-ignore: [ "**.md", "LICENSE", "bucket/**", "nix/**", "flake.*", ".github/release.yml", ".github/workflows/nix.yml", ".github/workflows/smoke.yml" ]
     workflow_dispatch:
 
 permissions:
@@ -58,6 +58,8 @@ jobs:
         timeout-minutes: 10
         permissions:
             contents: write
+            id-token: write
+            attestations: write
         steps:
             -   uses: actions/checkout@v7
                 with:
@@ -74,6 +76,11 @@ jobs:
                     find artifacts -type f \( -name "*.tar.gz" -o -name "*.delta.tar" -o -name "*.zip" -o -name "*.AppImage" -o -name "*.zsync" \) -exec cp {} release-files/ \;
                     (cd release-files && sha256sum * > sha256sums.txt)
                     cat release-files/sha256sums.txt
+
+            -   name: Attest Build Provenance (SLSA)
+                uses: actions/attest@v4
+                with:
+                    subject-checksums: release-files/sha256sums.txt
 
             -   name: Generate Nightly Release Notes
                 run: |
