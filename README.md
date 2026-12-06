@@ -53,7 +53,7 @@ Kaldırma, AppImage ve elle kurulum için [Kurulum](#kurulum).
 | <img src="assets/favicons/anihub.png" width="16" height="16" alt=""> AniHub           | <img src="assets/favicons/animecix.png" width="16" height="16" alt=""> AnimeciX       | <img src="assets/favicons/animexe.png" width="16" height="16" alt=""> Animexe             |
 | <img src="assets/favicons/animim.png" width="16" height="16" alt=""> Animim           | <img src="assets/favicons/anizm.png" width="16" height="16" alt=""> Anizm             | <img src="assets/favicons/asyaanimeleri.png" width="16" height="16" alt=""> AsyaAnimeleri |
 | <img src="assets/favicons/cizgimax.png" width="16" height="16" alt=""> ÇizgiMax       | <img src="assets/favicons/openanime.png" width="16" height="16" alt=""> OpenAnime     | <img src="assets/favicons/sonanime.png" width="16" height="16" alt=""> SonAnime           |
-| <img src="assets/favicons/tranimaci.png" width="16" height="16" alt=""> TRAnimeci     | <img src="assets/favicons/tranimeizle.png" width="16" height="16" alt=""> TrAnimeIzle | <img src="assets/favicons/turkanime.png" width="16" height="16" alt=""> TurkAnime (arşiv) |
+| <img src="assets/favicons/tranimaci.png" width="16" height="16" alt=""> TRAnimeci     | <img src="assets/favicons/tranimeizle_2.png" width="16" height="16" alt=""> TrAnimeIzle | <img src="assets/favicons/turkanime.png" width="16" height="16" alt=""> TurkAnime (arşiv) |
 
 TurkAnime sağlayıcısı kapanan sitenin temizlenmiş arşivini canlı Turso üzerinden sorgular. Ham SQLite:
 [roxyrekt/turkanime-db](https://huggingface.co/datasets/roxyrekt/turkanime-db/blob/main/turkanime-v1.db).
