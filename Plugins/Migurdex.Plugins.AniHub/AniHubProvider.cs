@@ -11,7 +11,7 @@ namespace Migurdex.Plugins.AniHub;
 public partial class AniHubProvider : IAnimeProvider
 {
     private const string ApiBase      = "https://api.anihub.com.tr";
-    private const string MediaBase    = "https://media.anihub.com.tr";
+    private const string MediaBase    = "https://cdn.anihub.com.tr";
     private const string DefaultGroup = "AniHub";
 
     private readonly HttpClient              _httpClient;
