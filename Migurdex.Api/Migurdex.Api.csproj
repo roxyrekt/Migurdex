@@ -23,6 +23,7 @@
 
     <ItemGroup>
         <PluginProject Include="Migurdex.Plugins.AniHub"/>
+        <PluginProject Include="Migurdex.Plugins.AnimePlease"/>
         <PluginProject Include="Migurdex.Plugins.Animecix"/>
         <PluginProject Include="Migurdex.Plugins.Animim"/>
         <PluginProject Include="Migurdex.Plugins.Anizm"/>
