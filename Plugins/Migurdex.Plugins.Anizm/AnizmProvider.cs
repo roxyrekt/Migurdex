@@ -34,128 +34,133 @@ public partial class AnizmProvider : IAnimeProvider
 
     public async Task<List<SearchResult>> SearchAsync(string query, CancellationToken cancellationToken = default)
     {
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            return [];
+        }
+
         try
         {
-            var encoded = Uri.EscapeDataString(query);
-            var url =
-                $"{BaseUrl}/searchAnime?query={encoded}&page=1&type=detailed&limit=10&priorityField=info_title&orderBy=info_year&orderDirection=ASC";
+            var encoded = Uri.EscapeDataString(query.Trim());
+            var url     = $"{BaseUrl}/arama?q={encoded}";
 
             using var response = await _httpClient.GetAsync(url, cancellationToken);
             response.EnsureSuccessStatusCode();
 
-            var json = await response.Content.ReadAsStringAsync(cancellationToken);
-            if (string.IsNullOrEmpty(json))
+            var html = await response.Content.ReadAsStringAsync(cancellationToken);
+            if (string.IsNullOrWhiteSpace(html))
             {
                 return [];
             }
 
-            using var doc  = JsonDocument.Parse(json);
-            var       list = new List<SearchResult>();
+            var parser   = new HtmlParser();
+            var document = await parser.ParseDocumentAsync(html, cancellationToken);
+            var list     = new List<SearchResult>();
 
-            if (doc.RootElement.TryGetProperty("data", out var dataArray))
+            foreach (var card in document.QuerySelectorAll(".v3-catalog-card"))
             {
-                foreach (var item in dataArray.EnumerateArray())
+                var titleLink  = card.QuerySelector(".v3-catalog-card-copy h2 a");
+                var posterLink = card.QuerySelector("a.v3-catalog-poster");
+                var href       = titleLink?.GetAttribute("href") ?? posterLink?.GetAttribute("href") ?? "";
+                var slug = Uri.TryCreate(href, UriKind.Absolute, out var uri)
+                               ? uri.AbsolutePath.Trim('/')
+                               : href.Trim('/');
+                if (string.IsNullOrWhiteSpace(slug))
                 {
-                    var title        = item.GetProperty("info_title").GetString() ?? "";
-                    var englishTitle = item.TryGetProperty("info_titleenglish", out var eng) ? eng.GetString() : null;
-                    var originalTitle =
-                        item.TryGetProperty("info_titleoriginal", out var orig) ? orig.GetString() : null;
-                    var otherNames = item.TryGetProperty("info_othernames", out var oth) ? oth.GetString() : null;
+                    continue;
+                }
 
-                    string? romajiTitle   = null;
-                    string? japaneseTitle = null;
+                var title = titleLink?.TextContent.Trim()
+                            ?? card.QuerySelector(".v3-catalog-preview h3")?.TextContent.Trim()
+                            ?? "";
+                if (string.IsNullOrWhiteSpace(title))
+                {
+                    continue;
+                }
 
-                    if (!string.IsNullOrWhiteSpace(originalTitle))
+                string? secondaryTitle = null;
+                string? year           = null;
+
+                var metaText = card.QuerySelector(".v3-catalog-card-copy p")?.TextContent.Trim();
+                if (!string.IsNullOrWhiteSpace(metaText))
+                {
+                    if (metaText.Length == 4 && metaText.All(char.IsDigit))
                     {
-                        if (originalTitle.Any(c => c >= 0x3040 && c <= 0x9FAF))
+                        year = metaText;
+                    }
+                    else
+                    {
+                        var sepIdx = metaText.LastIndexOf('·');
+                        if (sepIdx >= 0)
                         {
-                            japaneseTitle = originalTitle;
+                            var left  = metaText[..sepIdx].Trim();
+                            var right = metaText[(sepIdx + 1)..].Trim();
+                            if (right.Length == 4 && right.All(char.IsDigit))
+                            {
+                                secondaryTitle = string.IsNullOrWhiteSpace(left) ? null : left;
+                                year           = right;
+                            }
+                            else
+                            {
+                                secondaryTitle = metaText;
+                            }
                         }
                         else
                         {
-                            romajiTitle = originalTitle;
+                            secondaryTitle = metaText;
                         }
                     }
-
-                    var altTitles = new List<string>();
-                    if (!string.IsNullOrWhiteSpace(otherNames))
-                    {
-                        altTitles.AddRange(otherNames.Split([',', ';', '|'], StringSplitOptions.RemoveEmptyEntries)
-                                                     .Select(x => x.Trim()));
-                    }
-
-                    var slug = item.GetProperty("info_slug").GetString() ?? "";
-
-                    var hasMovieEpisode = false;
-                    if (item.TryGetProperty("lastEpisode", out var lastEpProp)
-                        && lastEpProp.ValueKind == JsonValueKind.Array)
-                    {
-                        foreach (var ep in lastEpProp.EnumerateArray())
-                        {
-                            var epTitle = ep.TryGetProperty("episode_title", out var et) ? et.GetString() ?? "" : "";
-                            var epSlug  = ep.TryGetProperty("episode_slug", out var es) ? es.GetString() ?? "" : "";
-
-                            if (epTitle.Equals("Movie", StringComparison.OrdinalIgnoreCase)
-                                || epTitle.Equals("Film", StringComparison.OrdinalIgnoreCase)
-                                || epSlug.EndsWith("-movie", StringComparison.OrdinalIgnoreCase)
-                                || epSlug.EndsWith("-film", StringComparison.OrdinalIgnoreCase))
-                            {
-                                hasMovieEpisode = true;
-                                break;
-                            }
-                        }
-                    }
-
-                    var isMovie = hasMovieEpisode
-                                  || slug.Contains("-movie", StringComparison.OrdinalIgnoreCase)
-                                  || slug.Contains("-film", StringComparison.OrdinalIgnoreCase)
-                                  || AnimeDetails.IsMovieTitle(title)
-                                  || AnimeDetails.IsMovieTitle(englishTitle)
-                                  || AnimeDetails.IsMovieTitle(originalTitle)
-                                  || AnimeDetails.IsMovieTitle(romajiTitle);
-
-                    var result = new SearchResult
-                    {
-                        Id            = slug,
-                        Title         = title,
-                        EnglishTitle  = englishTitle,
-                        RomajiTitle   = romajiTitle,
-                        JapaneseTitle = japaneseTitle,
-                        AlternativeTitles = altTitles.Where(t => !t.Equals(title, StringComparison.OrdinalIgnoreCase)
-                                                                 && (englishTitle == null
-                                                                     || !t.Equals(
-                                                                         englishTitle,
-                                                                         StringComparison.OrdinalIgnoreCase))
-                                                                 && (romajiTitle == null
-                                                                     || !t.Equals(
-                                                                         romajiTitle,
-                                                                         StringComparison.OrdinalIgnoreCase))
-                                                                 && (japaneseTitle == null
-                                                                     || !t.Equals(
-                                                                         japaneseTitle,
-                                                                         StringComparison.OrdinalIgnoreCase)))
-                                                     .Distinct()
-                                                     .ToList(),
-                        PosterUrl    = $"{BaseUrl}/storage/pcovers/{item.GetProperty("info_poster").GetString()}",
-                        Url          = $"{BaseUrl}/{slug}",
-                        ProviderName = Name,
-                        Type         = ProviderType.Anime,
-                        Format       = isMovie ? ContentFormat.Movie : ContentFormat.Tv,
-                        Year         = item.TryGetProperty("info_year", out var yr) ? yr.GetString() : null,
-                        Score = item.TryGetProperty("info_malpoint", out var sc) && sc.ValueKind == JsonValueKind.Number
-                                    ? sc.GetDouble()
-                                    : null
-                    };
-
-                    if (item.TryGetProperty("categories", out var cats))
-                    {
-                        result.Categories = cats.EnumerateArray()
-                                                .Select(c => c.GetProperty("name").GetString() ?? "")
-                                                .ToList();
-                    }
-
-                    list.Add(result);
                 }
+
+                string? japaneseTitle = null;
+                var     altTitles     = new List<string>();
+                if (!string.IsNullOrWhiteSpace(secondaryTitle)
+                    && !secondaryTitle.Equals(title, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (secondaryTitle.Any(c => c >= 0x3040 && c <= 0x9FAF))
+                    {
+                        japaneseTitle = secondaryTitle;
+                    }
+                    else
+                    {
+                        altTitles.Add(secondaryTitle);
+                    }
+                }
+
+                var posterSrc = posterLink?.QuerySelector("img")?.GetAttribute("src")?.Trim() ?? "";
+                var posterUrl = posterSrc.StartsWith('/') ? $"{BaseUrl}{posterSrc}" : posterSrc;
+
+                var scoreText = card.QuerySelector(".v3-catalog-score")?.TextContent.Trim();
+                double? score = double.TryParse(scoreText, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsedScore)
+                                    ? parsedScore
+                                    : null;
+
+                var isMovie = slug.Contains("-movie", StringComparison.OrdinalIgnoreCase)
+                              || slug.Contains("-film", StringComparison.OrdinalIgnoreCase)
+                              || AnimeDetails.IsMovieTitle(title)
+                              || AnimeDetails.IsMovieTitle(secondaryTitle);
+
+                var categories = card.QuerySelectorAll(".v3-catalog-preview-tags span")
+                                     .Select(s => s.TextContent.Trim())
+                                     .Where(s => !string.IsNullOrWhiteSpace(s))
+                                     .Distinct(StringComparer.OrdinalIgnoreCase)
+                                     .ToList();
+
+                list.Add(new SearchResult
+                {
+                    Id                = slug,
+                    Title             = title,
+                    JapaneseTitle     = japaneseTitle,
+                    AlternativeTitles = altTitles,
+                    PosterUrl         = posterUrl,
+                    Url               = $"{BaseUrl}/{slug}",
+                    ProviderName      = Name,
+                    Type              = ProviderType.Anime,
+                    Format            = isMovie ? ContentFormat.Movie : ContentFormat.Tv,
+                    Year              = year,
+                    Score             = score,
+                    Categories        = categories
+                });
             }
 
             return list;
