@@ -108,7 +108,7 @@ jobs:
                     prerelease: ${{ contains(github.ref, '-') }}
 
     scoop:
-        name: Update Scoop Manifest
+        name: Update Scoop & Nix Manifests
         needs: release
         if: ${{ !contains(github.ref, '-') }}
         runs-on: ubuntu-latest
@@ -127,37 +127,38 @@ jobs:
                 run: |
                     gh release download "${GITHUB_REF_NAME}" -p "sha256sums.txt" -O /tmp/sha256sums.txt
 
-            -   name: Update bucket/migurdex.json
+            -   name: Update bucket/migurdex.json and nix/bin-sources.json
                 run: |
                     VERSION="${GITHUB_REF#refs/tags/v}"
                     python3 assets/packaging/generate-winget-manifests.py \
                       --version "$VERSION" \
                       --checksums /tmp/sha256sums.txt \
                       --winget-out /tmp/winget-manifests \
-                      --scoop-manifest bucket/migurdex.json
+                      --scoop-manifest bucket/migurdex.json \
+                      --nix-bin-sources nix/bin-sources.json
 
-            -   name: Commit or Open PR for Scoop Manifest
+            -   name: Commit or Open PR for Manifests
                 env:
                     GH_TOKEN: ${{ github.token }}
                 run: |
-                    if git diff --quiet bucket/migurdex.json; then
-                      echo "Scoop manifest already up to date."
+                    if git diff --quiet bucket/migurdex.json nix/bin-sources.json; then
+                      echo "Manifests already up to date."
                       exit 0
                     fi
                     VERSION="${GITHUB_REF#refs/tags/v}"
                     git config user.name "github-actions[bot]"
                     git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-                    git add bucket/migurdex.json
-                    git commit -m "chore(scoop): bump migurdex to v${VERSION}"
+                    git add bucket/migurdex.json nix/bin-sources.json
+                    git commit -m "chore(release): bump Scoop and Nix manifests to v${VERSION}"
                     if ! git push origin main; then
-                      BRANCH="chore/scoop-v${VERSION}"
+                      BRANCH="chore/manifests-v${VERSION}"
                       git checkout -b "$BRANCH"
                       git push -f origin "$BRANCH"
                       gh pr create \
                         --base main \
                         --head "$BRANCH" \
-                        --title "chore(scoop): bump migurdex to v${VERSION}" \
-                        --body "Automated Scoop manifest update for release \`v${VERSION}\`." || true
+                        --title "chore(release): bump Scoop and Nix manifests to v${VERSION}" \
+                        --body "Automated Scoop (\`bucket/migurdex.json\`) and Nix (\`nix/bin-sources.json\`) manifest update for release \`v${VERSION}\`." || true
                     fi
 
     winget:

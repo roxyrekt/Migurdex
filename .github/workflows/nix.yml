@@ -54,11 +54,17 @@ jobs:
             -   name: Check Flake Evaluation
                 run: nix flake check --no-build
 
-            -   name: Build Package
-                run: nix build .#default --print-build-logs
+            -   name: Build Binary Package (default)
+                run: nix build .#default -o result-bin --print-build-logs
 
-            -   name: Smoke Test Binary
-                run: ./result/bin/migurdex --version
+            -   name: Smoke Test Binary Package
+                run: ./result-bin/bin/migurdex --version
+
+            -   name: Build Source Package
+                run: nix build .#migurdex-src -o result-src --print-build-logs
+
+            -   name: Smoke Test Source Package
+                run: ./result-src/bin/migurdex --version
 
     sync-nuget-deps:
         name: Sync Nix NuGet Lock

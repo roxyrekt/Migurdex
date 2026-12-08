@@ -22,11 +22,13 @@
         system:
         let
           pkgs = import nixpkgs { inherit system; };
-          migurdex = pkgs.callPackage ./nix/package.nix { inherit version; };
+          migurdex-bin = pkgs.callPackage ./nix/package-bin.nix { };
+          migurdex-src = pkgs.callPackage ./nix/package.nix { inherit version; };
         in
         {
-          inherit migurdex;
-          default = migurdex;
+          migurdex = migurdex-bin;
+          inherit migurdex-bin migurdex-src;
+          default = migurdex-bin;
         }
       );
 
@@ -36,10 +38,22 @@
           program = "${self.packages.${system}.default}/bin/migurdex";
           meta = self.packages.${system}.default.meta;
         };
+        migurdex-bin = {
+          type = "app";
+          program = "${self.packages.${system}.migurdex-bin}/bin/migurdex";
+          meta = self.packages.${system}.migurdex-bin.meta;
+        };
+        migurdex-src = {
+          type = "app";
+          program = "${self.packages.${system}.migurdex-src}/bin/migurdex";
+          meta = self.packages.${system}.migurdex-src.meta;
+        };
       });
 
       overlays.default = final: _prev: {
-        migurdex = final.callPackage ./nix/package.nix { inherit version; };
+        migurdex = final.callPackage ./nix/package-bin.nix { };
+        migurdex-bin = final.callPackage ./nix/package-bin.nix { };
+        migurdex-src = final.callPackage ./nix/package.nix { inherit version; };
       };
 
       devShells = forAllSystems (

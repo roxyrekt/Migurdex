@@ -135,6 +135,26 @@ def update_scoop_manifest(scoop_path: Path, version: str, sha256_hex: str) -> No
     scoop_path.write_text(json.dumps(data, indent=4, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
+def update_nix_bin_sources(nix_path: Path, version: str, checksums_path: Path) -> None:
+    x64_sha = parse_sha256sums(checksums_path, "migurdex-linux-x64.tar.gz").lower()
+    arm64_sha = parse_sha256sums(checksums_path, "migurdex-linux-arm64.tar.gz").lower()
+    base = f"https://github.com/{REPO}/releases/download/v{version}"
+    data = {
+        "version": version,
+        "systems": {
+            "x86_64-linux": {
+                "url": f"{base}/migurdex-linux-x64.tar.gz",
+                "sha256": x64_sha,
+            },
+            "aarch64-linux": {
+                "url": f"{base}/migurdex-linux-arm64.tar.gz",
+                "sha256": arm64_sha,
+            },
+        },
+    }
+    nix_path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--version", required=True, help="Release version without leading 'v' (e.g. 1.19.8)")
@@ -143,6 +163,7 @@ def main() -> None:
     parser.add_argument("--release-date", default=datetime.date.today().isoformat(), help="Release date (YYYY-MM-DD)")
     parser.add_argument("--winget-out", type=Path, required=True, help="Output directory for WinGet manifests")
     parser.add_argument("--scoop-manifest", type=Path, help="Optional path to bucket/migurdex.json to update")
+    parser.add_argument("--nix-bin-sources", type=Path, help="Optional path to nix/bin-sources.json to update")
     args = parser.parse_args()
 
     version = args.version.lstrip("vV")
@@ -162,6 +183,12 @@ def main() -> None:
     if args.scoop_manifest:
         update_scoop_manifest(args.scoop_manifest, version, sha256_hex)
         print(f"Scoop manifesti güncellendi: {args.scoop_manifest}")
+
+    if args.nix_bin_sources:
+        if not args.checksums:
+            raise SystemExit("Hata: --nix-bin-sources için --checksums verilmelidir.")
+        update_nix_bin_sources(args.nix_bin_sources, version, args.checksums)
+        print(f"Nix binary kaynakları güncellendi: {args.nix_bin_sources}")
 
 
 if __name__ == "__main__":
