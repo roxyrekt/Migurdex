@@ -104,11 +104,14 @@ scoop install migurdex/migurdex
 **Nix / NixOS (`flake.nix`):**
 
 ```bash
-# Doğrudan çalıştır
+# Hazır binary ile doğrudan çalıştır (varsayılan)
 nix run github:roxyrekt/Migurdex
 
 # Profile kur
 nix profile install github:roxyrekt/Migurdex
+
+# Kaynaktan derleyerek çalıştır
+nix run github:roxyrekt/Migurdex#migurdex-src
 
 # Geliştirme ortamı
 nix develop
