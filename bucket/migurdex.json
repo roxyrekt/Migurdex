@@ -1,13 +1,13 @@
 {
     "$schema": "https://raw.githubusercontent.com/ScoopInstaller/Scoop/master/schema.json",
-    "version": "1.21.0",
+    "version": "1.21.1",
     "description": "Terminal-based Turkish anime search, streaming, and download tool",
     "homepage": "https://github.com/roxyrekt/Migurdex",
     "license": "GPL-3.0-only",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/roxyrekt/Migurdex/releases/download/v1.21.0/migurdex-win-x64.zip",
-            "hash": "a440eb9309980a91fdee57d27aa45f810d753e4854af768173d3327f99b6fe39"
+            "url": "https://github.com/roxyrekt/Migurdex/releases/download/v1.21.1/migurdex-win-x64.zip",
+            "hash": "83f4dea2f10ef4c335a9f31d64ee9edbec3588d7463396b5ad27ea98525b2736"
         }
     },
     "bin": "migurdex.exe",
