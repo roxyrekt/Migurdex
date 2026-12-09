@@ -1,13 +1,13 @@
 {
-  "version": "1.20.0",
+  "version": "1.21.0",
   "systems": {
     "x86_64-linux": {
-      "url": "https://github.com/roxyrekt/Migurdex/releases/download/v1.20.0/migurdex-linux-x64.tar.gz",
-      "sha256": "99aae178aab49021870422de49efbac6f54933f1e0aaf14540dd8fcd9a43a01d"
+      "url": "https://github.com/roxyrekt/Migurdex/releases/download/v1.21.0/migurdex-linux-x64.tar.gz",
+      "sha256": "5285f20e9cabc74584b561bfc20627814621a03710ee95ce33678e1a83e6ab9f"
     },
     "aarch64-linux": {
-      "url": "https://github.com/roxyrekt/Migurdex/releases/download/v1.20.0/migurdex-linux-arm64.tar.gz",
-      "sha256": "5a1750f4c0bc25884a4a289355a242e1149fdd3233d35901f743159c376311d7"
+      "url": "https://github.com/roxyrekt/Migurdex/releases/download/v1.21.0/migurdex-linux-arm64.tar.gz",
+      "sha256": "dd97b2ab32b5102b46b45f5cc572b6eeaf73f9541896d8bb80417be671b0a9b2"
     }
   }
 }
