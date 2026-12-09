@@ -1,3 +1,4 @@
+using Jint;
 using Microsoft.Extensions.Logging;
 using Migurdex.Shared.Enums;
 using Migurdex.Shared.Infrastructure;
@@ -247,6 +248,121 @@ public partial class PicHiveExtractor : IExtractor
         return $"{url}{separator}p={Uri.EscapeDataString(powToken)}";
     }
 
+    internal static bool TrySolveNpGateFromHtml(string html,
+        string                                         seed,
+        out string                                     powToken,
+        CancellationToken                              cancellationToken = default)
+    {
+        powToken = string.Empty;
+        if (string.IsNullOrEmpty(html) || string.IsNullOrEmpty(seed))
+        {
+            return false;
+        }
+
+        var gateScript = TryExtractNpGateFunction(html) ?? TryExtractNpGateScriptBlock(html);
+        if (string.IsNullOrWhiteSpace(gateScript))
+        {
+            return false;
+        }
+
+        try
+        {
+            var engine = new Engine(opts => opts
+                                            .TimeoutInterval(TimeSpan.FromSeconds(10))
+                                            .MaxStatements(10_000_000)
+                                            .LimitRecursion(32)
+                                            .LimitMemory(16 * 1024 * 1024)
+                                            .CancellationToken(cancellationToken));
+
+            engine.Execute("var window = {};");
+            engine.SetValue("atob",
+                            new Func<string, string>(b64 => Encoding.Latin1.GetString(Convert.FromBase64String(b64))));
+            engine.Execute(gateScript);
+
+            if (!engine.Evaluate("typeof window.NP_GATE === 'function'").AsBoolean())
+            {
+                return false;
+            }
+
+            engine.SetValue("__seed", seed);
+            engine.SetValue("__hash", new Func<string, int[]>(ComputeNpSha256Words));
+
+            var result = engine.Evaluate("String(window.NP_GATE(__seed, __hash) || '')").AsString();
+            if (string.IsNullOrEmpty(result))
+            {
+                return false;
+            }
+
+            powToken = result;
+            return true;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    internal static int[] ComputeNpSha256Words(string input)
+    {
+        var len = input.Length;
+        var buf = len <= 256 ? stackalloc byte[len] : new byte[len];
+        for (var i = 0; i < len; i++)
+        {
+            buf[i] = (byte) input[i];
+        }
+
+        Span<byte> hash = stackalloc byte[32];
+        SHA256.HashData(buf, hash);
+        return
+        [
+            BinaryPrimitives.ReadInt32BigEndian(hash[0..4]),
+            BinaryPrimitives.ReadInt32BigEndian(hash[4..8]),
+            BinaryPrimitives.ReadInt32BigEndian(hash[8..12]),
+            BinaryPrimitives.ReadInt32BigEndian(hash[12..16]),
+            BinaryPrimitives.ReadInt32BigEndian(hash[16..20]),
+            BinaryPrimitives.ReadInt32BigEndian(hash[20..24]),
+            BinaryPrimitives.ReadInt32BigEndian(hash[24..28]),
+            BinaryPrimitives.ReadInt32BigEndian(hash[28..32])
+        ];
+    }
+
+    internal static string? TryExtractNpGateFunction(string html)
+    {
+        var match = NpGateFunctionPrefixRegex().Match(html);
+        if (!match.Success)
+        {
+            return null;
+        }
+
+        var openBraceIndex = match.Index + match.Length - 1;
+        var body           = ExtractBalancedJsBlock(html, openBraceIndex);
+        if (string.IsNullOrEmpty(body))
+        {
+            return null;
+        }
+
+        var prefix = html[match.Index..openBraceIndex];
+        return $"{prefix}{body};";
+    }
+
+    private static string? TryExtractNpGateScriptBlock(string html)
+    {
+        foreach (Match match in ScriptTagRegex().Matches(html))
+        {
+            var body = match.Groups["body"].Value;
+            if (body.Contains("window.NP_GATE", StringComparison.Ordinal))
+            {
+                return body;
+            }
+        }
+
+        return null;
+    }
+
     private async Task<List<VideoSource>> ExtractFromNpConfigAsync(string html,
         NpConfigDto                                                       config,
         string                                                            hostReferer,
@@ -258,12 +374,21 @@ public partial class PicHiveExtractor : IExtractor
         {
             var hasNpGate = html.Contains("window.NP_GATE", StringComparison.Ordinal);
             var gateBits  = config.Gate.Bits is > 0 ? config.Gate.Bits.Value : 12;
-            powToken = hasNpGate
-                           ? SolveNpGatePow(config.Gate.Nonce, gateBits, TryExtractGateSalt(html))
-                           : SolvePrefixPow(config.Gate.Nonce, gateBits);
+            if (hasNpGate)
+            {
+                if (!TrySolveNpGateFromHtml(html, config.Gate.Nonce, out powToken, cancellationToken))
+                {
+                    _logger.LogWarning("PicHive dynamic NP_GATE evaluation failed, falling back to legacy PoW solver");
+                    powToken = SolveNpGatePow(config.Gate.Nonce, gateBits, TryExtractGateSalt(html));
+                }
+            }
+            else
+            {
+                powToken = SolvePrefixPow(config.Gate.Nonce, gateBits);
+            }
         }
 
-        var subtitles = BuildSubtitles(config.Subtitles, powToken, hostReferer);
+        var subtitles = BuildSubtitles(config.Subtitles, powToken, hostReferer, streamHeaders);
         var sources   = new List<VideoSource>();
 
         if (config.Sources is null)
@@ -295,6 +420,7 @@ public partial class PicHiveExtractor : IExtractor
             }
             else
             {
+                _logger.LogWarning("PicHive M3U8 extraction returned no sources for {Url}", masterUrl);
                 sources.Add(new VideoSource
                 {
                     Url       = masterUrl,
@@ -397,7 +523,10 @@ public partial class PicHiveExtractor : IExtractor
         return sources;
     }
 
-    private static List<Subtitle>? BuildSubtitles(List<NpSubtitleDto>? rawSubs, string powToken, string hostReferer)
+    internal static List<Subtitle>? BuildSubtitles(List<NpSubtitleDto>? rawSubs,
+        string                                                          powToken,
+        string                                                          hostReferer,
+        Dictionary<string, string>?                                     streamHeaders = null)
     {
         if (rawSubs is null or { Count: 0 })
         {
@@ -418,7 +547,10 @@ public partial class PicHiveExtractor : IExtractor
                 Url      = subUrl,
                 Language = string.IsNullOrWhiteSpace(sub.Lang) ? "und" : sub.Lang.Trim(),
                 Label    = string.IsNullOrWhiteSpace(sub.Label) ? sub.Lang ?? string.Empty : sub.Label.Trim(),
-                Format   = subUrl.Contains(".srt", StringComparison.OrdinalIgnoreCase) ? "srt" : "vtt"
+                Format   = subUrl.Contains(".srt", StringComparison.OrdinalIgnoreCase) ? "srt" : "vtt",
+                Headers  = streamHeaders is { Count: > 0 }
+                               ? new Dictionary<string, string>(streamHeaders, StringComparer.OrdinalIgnoreCase)
+                               : null
             });
         }
 
@@ -542,8 +674,68 @@ public partial class PicHiveExtractor : IExtractor
         return null;
     }
 
+    private static string? ExtractBalancedJsBlock(string text, int openBraceIndex)
+    {
+        if (openBraceIndex < 0 || openBraceIndex >= text.Length || text[openBraceIndex] != '{')
+        {
+            return null;
+        }
+
+        var depth     = 0;
+        var quoteChar = '\0';
+        var escaped   = false;
+
+        for (var i = openBraceIndex; i < text.Length; i++)
+        {
+            var ch = text[i];
+            if (quoteChar != '\0')
+            {
+                if (escaped)
+                {
+                    escaped = false;
+                }
+                else if (ch == '\\')
+                {
+                    escaped = true;
+                }
+                else if (ch == quoteChar)
+                {
+                    quoteChar = '\0';
+                }
+
+                continue;
+            }
+
+            if (ch is '"' or '\'' or '`')
+            {
+                quoteChar = ch;
+            }
+            else if (ch == '{')
+            {
+                depth++;
+            }
+            else if (ch == '}')
+            {
+                depth--;
+                if (depth == 0)
+                {
+                    return text[openBraceIndex..(i + 1)];
+                }
+            }
+        }
+
+        return null;
+    }
+
     [GeneratedRegex(@"window\.NP_CONFIG\s*=\s*\{", RegexOptions.IgnoreCase)]
     private static partial Regex NpConfigPrefixRegex();
+
+    [GeneratedRegex(@"window\.NP_GATE\s*=\s*(?:function\s*\([^)]*\)|\([^)]*\)\s*=>)\s*\{",
+                    RegexOptions.IgnoreCase)]
+    private static partial Regex NpGateFunctionPrefixRegex();
+
+    [GeneratedRegex(@"<script\b[^>]*>(?<body>[\s\S]*?)</script>", RegexOptions.IgnoreCase)]
+    private static partial Regex ScriptTagRegex();
 
     [GeneratedRegex(@"window\.NP_GATE[\s\S]{0,200}?String\.fromCharCode\((?<codes>[0-9,\s]+)\)",
                     RegexOptions.IgnoreCase)]
