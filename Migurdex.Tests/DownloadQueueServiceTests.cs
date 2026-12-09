@@ -281,6 +281,58 @@ public sealed class DownloadQueueServiceTests
     }
 
     [Fact]
+    public async Task QueueService_RapidPauseAndResume_RepeatedlyCompletes()
+    {
+        var tempDir = CreateTempDir();
+        try
+        {
+            var db     = new MigurdexDatabase(tempDir);
+            var       config = new FakeConfigurationService(tempDir);
+            var       dlSvc  = new FakeDownloadService(tempDir);
+
+            await using var queue = new DownloadQueueService(db, dlSvc, config);
+
+            for (var i = 1; i <= 25; i++)
+            {
+                var iterationGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                dlSvc.ResetWaitGate(iterationGate.Task);
+
+                var job = queue.Enqueue(new DownloadJobRequest
+                                        {
+                                            ProviderName  = "AniHub",
+                                            AnimeId       = "gintama",
+                                            AnimeTitle    = "Gintama",
+                                            EpisodeId     = $"ep-rapid-{i}",
+                                            EpisodeTitle  = $"Bölüm {i}",
+                                            Season        = 1,
+                                            EpisodeNumber = i,
+                                            Source = new VideoSource
+                                            {
+                                                Url  = $"https://cdn.example/gintama-{i}.mp4",
+                                                Type = VideoType.Mp4
+                                            }
+                                        },
+                                        out _);
+
+                await dlSvc.WaitForStartedAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+                Assert.True(queue.Pause(job.Id));
+                iterationGate.SetResult();
+                Assert.True(queue.Resume(job.Id));
+
+                await queue.WaitForIdleAsync(TestContext.Current.CancellationToken);
+
+                var snap = queue.GetSnapshot(job.Id);
+                Assert.NotNull(snap);
+                Assert.Equal(DownloadJobStatus.Completed, snap.Job.Status);
+            }
+        }
+        finally
+        {
+            DeleteTempDir(tempDir);
+        }
+    }
+
+    [Fact]
     public void EpisodeSelector_ParsesRangesListsAndAll()
     {
         Assert.True(MediaSelection.TryParseEpisodeSelector("1-5", out var rangeSel, out var err1), err1);
@@ -551,19 +603,34 @@ public sealed class DownloadQueueServiceTests
 
     private sealed class FakeDownloadService(string rootDir, Task? waitGate = null) : IDownloadService
     {
+        private volatile Task?                _waitGate = waitGate;
+        private volatile TaskCompletionSource _started  = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
         public HashSet<string>      FailingUrls { get; } = new(StringComparer.Ordinal);
-        public TaskCompletionSource Started     { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Started     => _started;
+
+        public void ResetWaitGate(Task? nextGate)
+        {
+            _started  = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _waitGate = nextGate;
+        }
+
+        public Task WaitForStartedAsync(TimeSpan timeout, CancellationToken cancellationToken)
+        {
+            return _started.Task.WaitAsync(timeout, cancellationToken);
+        }
 
         public async Task<DownloadResult> DownloadAsync(
             DownloadRequest   request,
             CancellationToken cancellationToken = default)
         {
-            Started.TrySetResult();
+            _started.TrySetResult();
             request.Progress?.Report(new DownloadProgress(DownloadStage.Downloading, 512, 1024));
 
-            if (waitGate is not null)
+            var gate = _waitGate;
+            if (gate is not null)
             {
-                await waitGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+                await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
             }
 
             cancellationToken.ThrowIfCancellationRequested();
