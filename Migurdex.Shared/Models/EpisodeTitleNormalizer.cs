@@ -10,12 +10,12 @@ public static partial class EpisodeTitleNormalizer
     private static partial Regex WhitespaceRegex { get; }
 
     [GeneratedRegex(
-        @"^(?:S\d{1,3}\s*E\d{1,4}|(?:\d{1,3}(?:st|nd|rd|th)?\.?\s*(?:Sezon|Season|K[ıi]s[ıi]m|Part)\s*[-–:|•]?\s*)*(?:\d+(?:[.,]\d+)?\.?\s*(?:B[oö]l[uü]m|Episode|Ep\.?|Film)|(?:B[oö]l[uü]m|Episode|Ep\.?|Film)\s*\d+(?:[.,]\d+)?))\s*[-–:|•]+\s*(?<rest>.+)$",
+        @"^(?:S\d{1,3}\s*E\d{1,4}|(?:\d{1,3}(?:st|nd|rd|th)?\s*\.?\s*(?:Sezon|Season|K[ıi]s[ıi]m|Part)\s*[-–:|•]?\s*)*(?:\d+(?:[.,]\d+)?\s*\.?\s*(?:B[oö]l[uü]m|Episode|Ep\.?|Film)|(?:B[oö]l[uü]m|Episode|Ep\.?|Film)\s*\d+(?:[.,]\d+)?))\s*[-–:|•]+\s*(?<rest>.+)$",
         RegexOptions.IgnoreCase)]
     private static partial Regex LeadingEpisodePrefixRegex { get; }
 
     [GeneratedRegex(
-        @"^(?:S\d{1,3}(?:\s*E\d{1,4})?|(?:\d{1,3}(?:st|nd|rd|th)?\.?\s*(?:Sezon|Season|K[ıi]s[ıi]m|Part)\s*[-–:|•]?\s*)*(?:\d+(?:[.,]\d+)?\.?\s*(?:B[oö]l[uü]m|Episode|Ep\.?|Film)|(?:B[oö]l[uü]m|Episode|Ep\.?|Film)\s*\d+(?:[.,]\d+)?)(?:\s*[-–:|•]?\s*(?:Final|[iİıI]zle|OVA|OAD|Special|Part\s*\d+|K[ıi]s[ıi]m\s*\d+|T[uü]rk[cç]e(?:\s*(?:Altyaz[ıi]l[ıi]|Dublaj))?))*)$",
+        @"^(?:S\d{1,3}(?:\s*E\d{1,4})?|(?:\d{1,3}(?:st|nd|rd|th)?\s*\.?\s*(?:Sezon|Season|K[ıi]s[ıi]m|Part)\s*[-–:|•]?\s*)*(?:\d+(?:[.,]\d+)?\s*\.?\s*(?:B[oö]l[uü]m|Episode|Ep\.?|Film)|(?:B[oö]l[uü]m|Episode|Ep\.?|Film)\s*\d+(?:[.,]\d+)?)(?:\s*[-–:|•]?\s*(?:Final|[iİıI]zle|OVA|OAD|Special|Part\s*\d+|K[ıi]s[ıi]m\s*\d+|T[uü]rk[cç]e(?:\s*(?:Altyaz[ıi]l[ıi]|Dublaj))?))*)$",
         RegexOptions.IgnoreCase)]
     private static partial Regex GenericEpisodeOnlyRegex { get; }
 
@@ -23,7 +23,7 @@ public static partial class EpisodeTitleNormalizer
     private static partial Regex BareNumberRegex { get; }
 
     [GeneratedRegex(
-        @"^(?:(?:\d{1,3}(?:st|nd|rd|th)?\.?\s*(?:Sezon|Season|K[ıi]s[ıi]m|Part))|(?:\d+(?:[.,]\d+)?\.?\s*(?:B[oö]l[uü]m|Episode|Ep\.?|Film))|(?:(?:B[oö]l[uü]m|Episode|Ep\.?|Film)\s*\d+)|(?:S\d{1,3}\s*E\d{1,4}))\b",
+        @"^(?:(?:\d{1,3}(?:st|nd|rd|th)?\s*\.?\s*(?:Sezon|Season|K[ıi]s[ıi]m|Part))|(?:\d+(?:[.,]\d+)?\s*\.?\s*(?:B[oö]l[uü]m|Episode|Ep\.?|Film))|(?:(?:B[oö]l[uü]m|Episode|Ep\.?|Film)\s*\d+)|(?:S\d{1,3}\s*E\d{1,4}))\b",
         RegexOptions.IgnoreCase)]
     private static partial Regex SeasonOrEpisodeStartRegex { get; }
 
@@ -123,7 +123,9 @@ public static partial class EpisodeTitleNormalizer
                     return true;
                 }
 
-                if (parsed is >= 0 and < 1000)
+                // Exact match covers any episode number (e.g., 1071, 2500) without an upper cap;
+                // fallback below 1800 catches season-split/offset placeholders while leaving year titles like "1984" intact.
+                if (parsed is >= 0 and < 1800)
                 {
                     return true;
                 }

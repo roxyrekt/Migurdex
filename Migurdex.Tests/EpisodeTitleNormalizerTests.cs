@@ -17,6 +17,7 @@ public sealed class EpisodeTitleNormalizerTests
     [InlineData("Bölüm 1")]
     [InlineData("1. Bölüm")]
     [InlineData("1.Bölüm")]
+    [InlineData("571 .Bölüm")]
     [InlineData("28. Bölüm Final")]
     [InlineData("12. Bölüm OVA")]
     [InlineData("S1E01 - Bölüm 1")]
@@ -69,8 +70,9 @@ public sealed class EpisodeTitleNormalizerTests
     [Fact]
     public void Normalize_Returns_Null_When_Bare_Number_Matches_Large_Episode_Number()
     {
-        var result = EpisodeTitleNormalizer.Normalize("1071", episodeNumber: 1071, animeTitles: ["One Piece"]);
-        Assert.Null(result);
+        Assert.Null(EpisodeTitleNormalizer.Normalize("1071", episodeNumber: 1071, animeTitles: ["One Piece"]));
+        Assert.Null(EpisodeTitleNormalizer.Normalize("1071", episodeNumber: 71, animeTitles: ["One Piece"]));
+        Assert.Null(EpisodeTitleNormalizer.Normalize("2500", episodeNumber: 2500, animeTitles: ["Long Running Anime"]));
     }
 
     [Fact]
