@@ -184,7 +184,7 @@ public sealed class DownloadService : IDownloadService
             Source          = source,
             OutputDirectory = outputDirectory,
             AnimeTitle      = details.Title,
-            EpisodeTitle    = episode.Title,
+            EpisodeTitle    = episode.Title ?? string.Empty,
             Season          = episode.Season ?? 1,
             EpisodeNumber   = episode.Number,
             Overwrite       = overwrite,

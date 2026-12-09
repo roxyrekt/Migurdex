@@ -310,31 +310,16 @@ public class AnimeDetailsView : BaseView
                     IsAction      = true
                 });
 
-                var isMovie    = details.Format == ContentFormat.Movie;
-                var unitPrefix = isMovie ? "Film" : "Bölüm";
+                var isMovie     = details.Format == ContentFormat.Movie;
+                var unitPrefix  = isMovie ? "Film" : "Bölüm";
+                var animeTitles = details.GetAllTitles().ToList();
 
                 foreach (var ep in currentSeasonGroup.OrderBy(e => e.Number))
                 {
-                    var titleTrimmed = ep.Title?.Trim() ?? "";
-                    var isGenericTitle = string.IsNullOrWhiteSpace(titleTrimmed)
-                                         || titleTrimmed.Equals($"{ep.Number}", StringComparison.OrdinalIgnoreCase)
-                                         || titleTrimmed.Equals($"{ep.Number}.", StringComparison.OrdinalIgnoreCase)
-                                         || titleTrimmed.Equals($"Bölüm {ep.Number}",
-                                                                StringComparison.OrdinalIgnoreCase)
-                                         || titleTrimmed.Equals($"{ep.Number}. Bölüm",
-                                                                StringComparison.OrdinalIgnoreCase)
-                                         || titleTrimmed.Equals($"{ep.Number}.Bölüm",
-                                                                StringComparison.OrdinalIgnoreCase)
-                                         || titleTrimmed.Equals($"Film {ep.Number}", StringComparison.OrdinalIgnoreCase)
-                                         || titleTrimmed.Equals($"{ep.Number}. Film",
-                                                                StringComparison.OrdinalIgnoreCase)
-                                         || titleTrimmed.Equals($"{ep.Number}.Film", StringComparison.OrdinalIgnoreCase)
-                                         || titleTrimmed.Equals("Film", StringComparison.OrdinalIgnoreCase)
-                                         || titleTrimmed.Equals("Bölüm", StringComparison.OrdinalIgnoreCase);
+                    var cleanTitle     = EpisodeTitleNormalizer.Normalize(ep.Title, ep.Number, animeTitles);
+                    var hasCustomTitle = !string.IsNullOrEmpty(cleanTitle);
 
-                    var hasCustomTitle = !isGenericTitle;
-
-                    var shortTitle       = hasCustomTitle ? Theme.Ellipsize(ep.Title!, 44) : string.Empty;
+                    var shortTitle       = hasCustomTitle ? Theme.Ellipsize(cleanTitle!, 44) : string.Empty;
                     var isResume         = ep.Id == resumeEpisodeId;
                     var resumeBadge      = isResume ? $" {Theme.Badge("devam")}" : "";
                     var resumeSearchable = isResume ? " devam" : "";
@@ -347,7 +332,7 @@ public class AnimeDetailsView : BaseView
                                             : $"[bold white]{ep.Number:00} {unitPrefix}[/]{resumeBadge}";
 
                     var searchable = (hasCustomTitle
-                                          ? $"{ep.Number}. {unitPrefix} {ep.Title}"
+                                          ? $"{ep.Number}. {unitPrefix} {cleanTitle}"
                                           : $"{ep.Number}. {unitPrefix}")
                                      + resumeSearchable;
 
@@ -525,7 +510,7 @@ public class AnimeDetailsView : BaseView
                                  AnimeId       = _animeId!,
                                  AnimeTitle    = details.Title,
                                  EpisodeId     = episode.Id,
-                                 EpisodeTitle  = episode.Title,
+                                 EpisodeTitle  = episode.Title ?? string.Empty,
                                  Season        = episode.Season ?? 1,
                                  EpisodeNumber = episode.Number
                              },
@@ -638,7 +623,7 @@ public class AnimeDetailsView : BaseView
             AnimeId       = _animeId!,
             AnimeTitle    = details.Title,
             EpisodeId     = ep.Id,
-            EpisodeTitle  = ep.Title,
+            EpisodeTitle  = ep.Title ?? string.Empty,
             Season        = ep.Season ?? activeSeason,
             EpisodeNumber = ep.Number
         });

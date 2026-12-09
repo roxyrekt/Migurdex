@@ -66,7 +66,10 @@ public class PlaybackMenuView : BaseView
                          ? ((int) _episode.Number).ToString()
                          : _episode.Number.ToString("0.#", CultureInfo.InvariantCulture);
 
-            episodeInfoStr = $" S{season} E{ep} - {_episode.Title}";
+            var epTitle = _episode.Title?.Trim();
+            episodeInfoStr = string.IsNullOrEmpty(epTitle)
+                                 ? $" S{season} E{ep}"
+                                 : $" S{season} E{ep} - {epTitle}";
         }
 
         return string.IsNullOrEmpty(title) ? "İzleme Sonrası" : $"{title}{episodeInfoStr}";

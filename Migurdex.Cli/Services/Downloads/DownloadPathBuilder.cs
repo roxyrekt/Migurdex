@@ -35,7 +35,7 @@ public sealed class DownloadPathBuilder : IDownloadPathBuilder
     public DownloadPath Build(
         string  rootDirectory,
         string  animeTitle,
-        string  episodeTitle,
+        string? episodeTitle,
         int     season,
         double  episodeNumber,
         string? extension = null)
@@ -101,7 +101,7 @@ public sealed class DownloadPathBuilder : IDownloadPathBuilder
         string  animeTitle,
         int     season,
         double  episodeNumber,
-        string  episodeTitle,
+        string? episodeTitle,
         string? extension = null)
     {
         return Build(rootDirectory, animeTitle, episodeTitle, season, episodeNumber, extension);
@@ -150,7 +150,7 @@ public sealed class DownloadPathBuilder : IDownloadPathBuilder
         return animeDir;
     }
 
-    public string BuildFileStem(int season, double episodeNumber, string episodeTitle)
+    public string BuildFileStem(int season, double episodeNumber, string? episodeTitle)
     {
         var seasonNumber = season < 1 ? 1 : season;
         var episodeText  = FormatEpisodeNumber(episodeNumber);
@@ -167,7 +167,7 @@ public sealed class DownloadPathBuilder : IDownloadPathBuilder
     public string BuildFilePath(
         string  rootDirectory,
         string  animeTitle,
-        string  episodeTitle,
+        string? episodeTitle,
         int     season,
         double  episodeNumber,
         string? extension = null)
@@ -178,7 +178,7 @@ public sealed class DownloadPathBuilder : IDownloadPathBuilder
     public string BuildPath(
         string  rootDirectory,
         string  animeTitle,
-        string  episodeTitle,
+        string? episodeTitle,
         int     season,
         double  episodeNumber,
         string? extension = null)

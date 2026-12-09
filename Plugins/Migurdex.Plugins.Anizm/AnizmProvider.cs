@@ -416,8 +416,8 @@ public partial class AnizmProvider : IAnimeProvider
             var singleEp = details.Episodes[0];
             if (singleEp.Id.EndsWith("-movie", StringComparison.OrdinalIgnoreCase)
                 || singleEp.Id.EndsWith("-film", StringComparison.OrdinalIgnoreCase)
-                || singleEp.Title.Equals("Movie", StringComparison.OrdinalIgnoreCase)
-                || singleEp.Title.Equals("Film", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(singleEp.Title, "Movie", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(singleEp.Title, "Film", StringComparison.OrdinalIgnoreCase)
                 || AnimeDetails.IsMovieSummary(details.Summary))
             {
                 isMovie         = true;
@@ -1155,8 +1155,8 @@ public partial class AnizmProvider : IAnimeProvider
                 var singleEp = result.Episodes[0];
                 if (singleEp.Id.EndsWith("-movie", StringComparison.OrdinalIgnoreCase)
                     || singleEp.Id.EndsWith("-film", StringComparison.OrdinalIgnoreCase)
-                    || singleEp.Title.Equals("Movie", StringComparison.OrdinalIgnoreCase)
-                    || singleEp.Title.Equals("Film", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(singleEp.Title, "Movie", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(singleEp.Title, "Film", StringComparison.OrdinalIgnoreCase)
                     || AnimeDetails.IsMovieSummary(result.Summary))
                 {
                     isMovie         = true;

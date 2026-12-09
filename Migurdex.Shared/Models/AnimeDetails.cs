@@ -102,6 +102,8 @@ public partial class AnimeDetails
             }
         }
 
+        var allTitles = GetAllTitles().ToList();
+
         if (Format == ContentFormat.Movie)
         {
             if (Episodes.Count == 1)
@@ -109,16 +111,7 @@ public partial class AnimeDetails
                 var ep = Episodes[0];
                 ep.Number = 1;
                 ep.Season = 1;
-                if (string.IsNullOrWhiteSpace(ep.Title)
-                    || ep.Title.Trim().Equals("1. Bölüm", StringComparison.OrdinalIgnoreCase)
-                    || ep.Title.Trim().Equals("Bölüm 1", StringComparison.OrdinalIgnoreCase)
-                    || ep.Title.Trim().Equals("1", StringComparison.OrdinalIgnoreCase)
-                    || ep.Title.Trim().Equals("Movie", StringComparison.OrdinalIgnoreCase)
-                    || ep.Title.Trim().Equals("Film", StringComparison.OrdinalIgnoreCase)
-                    || ep.Title.Trim().Equals("Special", StringComparison.OrdinalIgnoreCase))
-                {
-                    ep.Title = "Film";
-                }
+                ep.Title  = EpisodeTitleNormalizer.Normalize(ep.Title, ep.Number, allTitles) ?? "Film";
             }
             else if (Episodes.Count == 0)
             {
@@ -129,6 +122,13 @@ public partial class AnimeDetails
                     Number = 1,
                     Season = 1
                 });
+            }
+            else
+            {
+                foreach (var ep in Episodes)
+                {
+                    ep.Title = EpisodeTitleNormalizer.Normalize(ep.Title, ep.Number, allTitles);
+                }
             }
 
             if (SeasonMappings.Count == 0 || SeasonMappings.All(s => s.SeasonNumber != 1))
@@ -141,6 +141,13 @@ public partial class AnimeDetails
                     }
                 ];
             }
+
+            return;
+        }
+
+        foreach (var ep in Episodes)
+        {
+            ep.Title = EpisodeTitleNormalizer.Normalize(ep.Title, ep.Number, allTitles);
         }
     }
 
