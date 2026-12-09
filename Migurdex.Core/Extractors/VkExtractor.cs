@@ -28,6 +28,7 @@ public partial class VkExtractor : IExtractor
         {
             o.AllowAutoRedirect = true;
             o.UseCookies        = true;
+            o.Emulation         = BrowserEmulation.Firefox149;
         });
 
         _m3U8Extractor = m3U8Extractor;
@@ -129,7 +130,8 @@ public partial class VkExtractor : IExtractor
                 var extracted = await _m3U8Extractor.ExtractAsync(value,
                                                                   new Dictionary<string, string>
                                                                   {
-                                                                      { "Referer", refererUrl }
+                                                                      { "Referer", refererUrl },
+                                                                      { "User-Agent", FirefoxUa }
                                                                   },
                                                                   cancellationToken);
                 foreach (var src in extracted)

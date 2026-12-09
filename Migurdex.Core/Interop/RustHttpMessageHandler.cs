@@ -282,8 +282,8 @@ public class RustHttpMessageHandler : HttpMessageHandler
         }
     }
 
-    private static void ExtractHeaders(HttpHeaders? headers,
-        List<(byte[] Key, byte[] Val)>              targetList)
+    internal static void ExtractHeaders(HttpHeaders? headers,
+        List<(byte[] Key, byte[] Val)>               targetList)
     {
         if (headers == null)
         {
@@ -292,12 +292,14 @@ public class RustHttpMessageHandler : HttpMessageHandler
 
         foreach (var header in headers.NonValidated)
         {
-            var keyBytes = Encoding.UTF8.GetBytes(header.Key);
-
-            foreach (var value in header.Value)
+            if (header.Value.Count == 0)
             {
-                targetList.Add((keyBytes, Encoding.UTF8.GetBytes(value)));
+                continue;
             }
+
+            var keyBytes = Encoding.UTF8.GetBytes(header.Key);
+            var joined   = header.Value.ToString();
+            targetList.Add((keyBytes, Encoding.UTF8.GetBytes(joined)));
         }
     }
 
