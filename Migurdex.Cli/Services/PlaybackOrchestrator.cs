@@ -62,7 +62,8 @@ public sealed class PlaybackOrchestrator
                           entry,
                           source.Headers,
                           source.Subtitles,
-                          cancellationToken);
+                          cancellationToken,
+                          source.Type);
 
         await SyncAmbiguityPrompt.HandleAfterPlaybackAsync(_serviceProvider, outcome);
         if (showToast)

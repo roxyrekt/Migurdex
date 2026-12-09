@@ -1,6 +1,7 @@
 using Migurdex.Cli.Dependencies;
 using Migurdex.Cli.Utils;
 using Migurdex.Core.Services;
+using Migurdex.Shared.Enums;
 using Migurdex.Shared.Models;
 using Spectre.Console;
 using System.Diagnostics;
@@ -42,7 +43,8 @@ public class MpvPlayerService : IMpvPlayerService
         WatchHistoryEntry           historyEntry,
         Dictionary<string, string>? headers           = null,
         List<Subtitle>?             subtitles         = null,
-        CancellationToken           cancellationToken = default)
+        CancellationToken           cancellationToken = default,
+        VideoType                   sourceType        = VideoType.Unknown)
     {
         if (string.IsNullOrWhiteSpace(videoUrl))
         {
@@ -66,35 +68,9 @@ public class MpvPlayerService : IMpvPlayerService
                           ? "migurdex-mpv-pipe"
                           : $"/tmp/migurdex-mpv-{Guid.NewGuid():N}.sock";
 
-        var argList = new List<string>
-        {
-            videoUrl,
-            isWindows ? $"--input-ipc-server=\\\\.\\pipe\\{ipcPath}" : $"--input-ipc-server={ipcPath}"
-        };
-
-        if (headers is { Count: > 0 })
-        {
-            var headerList = new List<string>();
-            foreach (var kvp in headers)
-            {
-                if (string.Equals(kvp.Key, "User-Agent", StringComparison.OrdinalIgnoreCase)
-                    && !string.IsNullOrWhiteSpace(kvp.Value))
-                {
-                    argList.Add($"--user-agent={kvp.Value}");
-                    continue;
-                }
-
-                headerList.Add($"{kvp.Key}: {kvp.Value}");
-            }
-
-            if (headerList.Count > 0)
-            {
-                argList.Add($"--http-header-fields={string.Join(",", headerList)}");
-            }
-        }
-
-        var     tempFiles  = new List<string>();
-        string? tempSubDir = null;
+        var     tempFiles     = new List<string>();
+        var     subtitleFiles = new List<string>();
+        string? tempSubDir    = null;
         if (subtitles is { Count: > 0 })
         {
             var usableSubs = subtitles
@@ -133,51 +109,26 @@ public class MpvPlayerService : IMpvPlayerService
                     if (localPath is not null)
                     {
                         tempFiles.Add(localPath);
-                        argList.Add($"--sub-file={localPath}");
+                        subtitleFiles.Add(localPath);
                     }
                     else if (!planned[k].sub.Url.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
                     {
-                        argList.Add($"--sub-file={planned[k].sub.Url}");
+                        subtitleFiles.Add(planned[k].sub.Url);
                     }
                 }
             }
         }
 
-        if (historyEntry.LastPositionSeconds > 0)
-        {
-            argList.Add($"--start={(int) historyEntry.LastPositionSeconds}");
-        }
-
-        var animeTitle = historyEntry.AnimeTitle.Trim();
-        var mediaTitle = animeTitle;
-        if (historyEntry.EpisodeNumber > 0)
-        {
-            var season = Math.Max(1, historyEntry.Season);
-            var episode = historyEntry.EpisodeNumber % 1 == 0
-                              ? ((int) historyEntry.EpisodeNumber).ToString()
-                              : historyEntry.EpisodeNumber.ToString("0.#",
-                                                                    CultureInfo.InvariantCulture);
-            mediaTitle = $"{animeTitle} S{season}E{episode}";
-        }
-
-        if (!string.IsNullOrWhiteSpace(historyEntry.EpisodeTitle))
-        {
-            mediaTitle = string.IsNullOrWhiteSpace(mediaTitle)
-                             ? historyEntry.EpisodeTitle.Trim()
-                             : $"{mediaTitle} - {historyEntry.EpisodeTitle.Trim()}";
-        }
-
-        if (!string.IsNullOrWhiteSpace(mediaTitle))
-        {
-            argList.Add($"--title={mediaTitle}");
-            argList.Add($"--force-media-title={mediaTitle}");
-        }
-
-        if (!_configService.Config.ShowPlayerLogs)
-        {
-            argList.Add("--terminal=no");
-            argList.Add("--really-quiet");
-        }
+        var argList = BuildPlayerArguments(
+            videoUrl,
+            historyEntry,
+            ipcPath,
+            isWindows,
+            _configService.Config.ShowPlayerLogs,
+            headers,
+            subtitleFiles,
+            sourceType,
+            out var mediaTitle);
 
         var psi = new ProcessStartInfo
         {
@@ -274,6 +225,123 @@ public class MpvPlayerService : IMpvPlayerService
         }
 
         return syncOutcome;
+    }
+
+    internal static List<string> BuildPlayerArguments(
+        string                       videoUrl,
+        WatchHistoryEntry            historyEntry,
+        string                       ipcPath,
+        bool                         isWindows,
+        bool                         showPlayerLogs,
+        IDictionary<string, string>? headers,
+        IEnumerable<string>?         subtitleFiles,
+        VideoType                    sourceType,
+        out string                   mediaTitle)
+    {
+        var argList = new List<string>
+        {
+            videoUrl,
+            isWindows ? $"--input-ipc-server=\\\\.\\pipe\\{ipcPath}" : $"--input-ipc-server={ipcPath}"
+        };
+
+        if (IsHlsSource(videoUrl, sourceType))
+        {
+            argList.Add("--demuxer=lavf");
+            argList.Add("--demuxer-lavf-format=hls");
+            argList.Add("--demuxer-lavf-o-append=extension_picky=0");
+            argList.Add("--demuxer-lavf-o-append=allowed_extensions=ALL");
+            argList.Add("--demuxer-lavf-o-append=allowed_segment_extensions=ALL");
+        }
+
+        if (headers is { Count: > 0 })
+        {
+            var headerList = new List<string>();
+            foreach (var kvp in headers)
+            {
+                if (string.Equals(kvp.Key, "User-Agent", StringComparison.OrdinalIgnoreCase)
+                    && !string.IsNullOrWhiteSpace(kvp.Value))
+                {
+                    argList.Add($"--user-agent={kvp.Value}");
+                    continue;
+                }
+
+                headerList.Add($"{kvp.Key}: {kvp.Value}");
+            }
+
+            if (headerList.Count > 0)
+            {
+                argList.Add($"--http-header-fields={string.Join(",", headerList)}");
+            }
+        }
+
+        if (subtitleFiles is not null)
+        {
+            foreach (var subFile in subtitleFiles)
+            {
+                if (!string.IsNullOrWhiteSpace(subFile))
+                {
+                    argList.Add($"--sub-file={subFile}");
+                }
+            }
+        }
+
+        if (historyEntry.LastPositionSeconds > 0)
+        {
+            argList.Add($"--start={(int) historyEntry.LastPositionSeconds}");
+        }
+
+        var animeTitle = historyEntry.AnimeTitle.Trim();
+        mediaTitle = animeTitle;
+        if (historyEntry.EpisodeNumber > 0)
+        {
+            var season = Math.Max(1, historyEntry.Season);
+            var episode = historyEntry.EpisodeNumber % 1 == 0
+                              ? ((int) historyEntry.EpisodeNumber).ToString()
+                              : historyEntry.EpisodeNumber.ToString("0.#",
+                                                                    CultureInfo.InvariantCulture);
+            mediaTitle = $"{animeTitle} S{season}E{episode}";
+        }
+
+        if (!string.IsNullOrWhiteSpace(historyEntry.EpisodeTitle))
+        {
+            mediaTitle = string.IsNullOrWhiteSpace(mediaTitle)
+                             ? historyEntry.EpisodeTitle.Trim()
+                             : $"{mediaTitle} - {historyEntry.EpisodeTitle.Trim()}";
+        }
+
+        if (!string.IsNullOrWhiteSpace(mediaTitle))
+        {
+            argList.Add($"--title={mediaTitle}");
+            argList.Add($"--force-media-title={mediaTitle}");
+        }
+
+        if (!showPlayerLogs)
+        {
+            argList.Add("--terminal=no");
+            argList.Add("--really-quiet");
+        }
+
+        return argList;
+    }
+
+    internal static bool IsHlsSource(string videoUrl, VideoType sourceType)
+    {
+        return sourceType == VideoType.M3U8
+               || (sourceType == VideoType.Unknown && IsM3u8Url(videoUrl));
+    }
+
+    private static bool IsM3u8Url(string videoUrl)
+    {
+        if (Uri.TryCreate(videoUrl, UriKind.Absolute, out var uri))
+        {
+            var path = uri.AbsolutePath;
+            return path.EndsWith(".m3u8", StringComparison.OrdinalIgnoreCase)
+                   || path.EndsWith(".m3u", StringComparison.OrdinalIgnoreCase);
+        }
+
+        var withoutQuery = videoUrl.Split('?', '#')[0];
+        return withoutQuery.EndsWith(".m3u8", StringComparison.OrdinalIgnoreCase)
+               || withoutQuery.EndsWith(".m3u", StringComparison.OrdinalIgnoreCase);
     }
 
     private async Task<SyncOutcome> MonitorIpcAsync(string ipcPath,

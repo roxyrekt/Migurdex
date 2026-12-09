@@ -333,7 +333,11 @@ public static class NonInteractiveCommand
             $"{Markup.Escape(details.Title)} [grey]S{entry.Season}E{FormatNumber(entry.EpisodeNumber)}[/] [cyan]oynatılıyor[/] [grey][[{Markup.Escape(best.Hoster ?? "bilinmiyor")} / {Markup.Escape(best.DisplayLabel)}]][/]...");
 
         var player  = services.GetRequiredService<IMpvPlayerService>();
-        var outcome = await player.PlayAsync(best.Url, entry, best.Headers, best.Subtitles);
+        var outcome = await player.PlayAsync(best.Url,
+                                             entry,
+                                             best.Headers,
+                                             best.Subtitles,
+                                             sourceType: best.Type);
 
         PrintLine($"Bitti: {DescribeOutcome(outcome)}",
                   $"[green]Bitti:[/] {Markup.Escape(DescribeOutcome(outcome))}");
