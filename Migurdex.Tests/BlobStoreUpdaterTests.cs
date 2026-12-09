@@ -182,19 +182,9 @@ public sealed class BlobStoreUpdaterTests : IDisposable
         }
     }
 
-    private static int FreePort()
-    {
-        var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        var port = ((IPEndPoint) listener.LocalEndpoint).Port;
-        listener.Stop();
-
-        return port;
-    }
-
     private sealed class StoreServer : IDisposable
     {
-        private readonly HttpListener            _listener;
+        private readonly TcpListener             _listener;
         private readonly CancellationTokenSource _cts = new();
         private readonly string                  _path;
         private readonly bool                    _supportRange;
@@ -206,89 +196,83 @@ public sealed class BlobStoreUpdaterTests : IDisposable
             _path         = path;
             _supportRange = supportRange;
 
-            Exception? last = null;
-            for (var attempt = 0; attempt < 10; attempt++)
-            {
-                var port = FreePort();
-                var url  = $"http://127.0.0.1:{port}/";
-                var l    = new HttpListener();
-                l.Prefixes.Add(url);
-
-                try
-                {
-                    l.Start();
-                }
-                catch (Exception ex) when (ex is HttpListenerException or System.Net.Sockets.SocketException)
-                {
-                    last = ex;
-                    try { l.Close(); }
-                    catch
-                    {
-                        // ignored
-                    }
-
-                    continue;
-                }
-
-                _listener = l;
-                Url       = $"http://127.0.0.1:{port}/store";
-                _         = Task.Run(LoopAsync);
-
-                return;
-            }
-
-            throw new InvalidOperationException("test sunucusu başlatılamadı", last);
+            _listener = new TcpListener(IPAddress.Loopback, 0);
+            _listener.Start();
+            var port = ((IPEndPoint) _listener.LocalEndpoint).Port;
+            Url = $"http://127.0.0.1:{port}/store";
+            _   = Task.Run(LoopAsync);
         }
 
         private async Task LoopAsync()
         {
             while (!_cts.IsCancellationRequested)
             {
-                HttpListenerContext ctx;
+                TcpClient client;
                 try
                 {
-                    ctx = await _listener.GetContextAsync().ConfigureAwait(false);
+                    client = await _listener.AcceptTcpClientAsync(_cts.Token).ConfigureAwait(false);
                 }
                 catch
                 {
                     return;
                 }
 
-                _ = Task.Run(() => Handle(ctx));
+                _ = Task.Run(() => HandleAsync(client));
             }
         }
 
-        private void Handle(HttpListenerContext ctx)
+        private async Task HandleAsync(TcpClient client)
         {
-            try
+            using (client)
             {
-                var bytes = File.ReadAllBytes(_path);
-                var range = ctx.Request.Headers["Range"];
-
-                if (_supportRange && range is not null && TryParse(range, bytes.Length, out var start, out var end))
+                try
                 {
-                    var len = end - start + 1;
+                    await using var stream = client.GetStream();
+                    using var       reader = new StreamReader(stream, Encoding.ASCII, leaveOpen: true);
 
-                    ctx.Response.StatusCode               = 206;
-                    ctx.Response.Headers["Content-Range"] = $"bytes {start}-{end}/{bytes.Length}";
-                    ctx.Response.Headers["Accept-Ranges"] = "bytes";
-                    ctx.Response.ContentLength64          = len;
-                    ctx.Response.OutputStream.Write(bytes, (int) start, (int) len);
+                    var requestLine = await reader.ReadLineAsync(_cts.Token).ConfigureAwait(false);
+                    if (string.IsNullOrEmpty(requestLine))
+                    {
+                        return;
+                    }
+
+                    string? range = null;
+                    while (await reader.ReadLineAsync(_cts.Token).ConfigureAwait(false) is { Length: > 0 } line)
+                    {
+                        if (line.StartsWith("Range:", StringComparison.OrdinalIgnoreCase))
+                        {
+                            range = line["Range:".Length..].Trim();
+                        }
+                    }
+
+                    var bytes = await File.ReadAllBytesAsync(_path, _cts.Token).ConfigureAwait(false);
+                    var sb    = new StringBuilder();
+                    int offset;
+                    int length;
+
+                    if (_supportRange && range is not null && TryParse(range, bytes.Length, out var start, out var end))
+                    {
+                        offset = (int) start;
+                        length = (int) (end - start + 1);
+                        sb.Append("HTTP/1.1 206 Partial Content\r\n");
+                        sb.Append($"Content-Range: bytes {start}-{end}/{bytes.Length}\r\n");
+                        sb.Append("Accept-Ranges: bytes\r\n");
+                    }
+                    else
+                    {
+                        offset = 0;
+                        length = bytes.Length;
+                        sb.Append("HTTP/1.1 200 OK\r\n");
+                    }
+
+                    sb.Append($"Content-Length: {length}\r\n");
+                    sb.Append("Connection: close\r\n\r\n");
+
+                    var headerBytes = Encoding.ASCII.GetBytes(sb.ToString());
+                    await stream.WriteAsync(headerBytes, _cts.Token).ConfigureAwait(false);
+                    await stream.WriteAsync(bytes.AsMemory(offset, length), _cts.Token).ConfigureAwait(false);
+                    await stream.FlushAsync(_cts.Token).ConfigureAwait(false);
                 }
-                else
-                {
-                    ctx.Response.StatusCode      = 200;
-                    ctx.Response.ContentLength64 = bytes.Length;
-                    ctx.Response.OutputStream.Write(bytes, 0, bytes.Length);
-                }
-            }
-            catch
-            {
-                // ignored
-            }
-            finally
-            {
-                try { ctx.Response.Close(); }
                 catch
                 {
                     // ignored
@@ -338,7 +322,6 @@ public sealed class BlobStoreUpdaterTests : IDisposable
                 // ignored
             }
 
-            _listener.Close();
             _cts.Dispose();
         }
     }
