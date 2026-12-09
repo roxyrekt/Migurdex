@@ -145,6 +145,14 @@ public sealed class DownloadPathBuilderTests
         }
     }
 
+    [Fact]
+    public void BuildFileStem_Omits_Separator_When_EpisodeTitle_Is_Null()
+    {
+        var builder = new DownloadPathBuilder();
+        Assert.Equal("S01E01", builder.BuildFileStem(1, 1, null));
+        Assert.Equal("S01E01 - Yolculuğun Sonu", builder.BuildFileStem(1, 1, "Yolculuğun Sonu"));
+    }
+
     private static string NewTempDir()
     {
         var path = Path.Combine(Path.GetTempPath(), "migurdex-path-" + Guid.NewGuid().ToString("N"));

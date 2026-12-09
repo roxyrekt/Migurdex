@@ -109,7 +109,7 @@ public sealed class MovieHandlingTests
     }
 
     [Fact]
-    public void Normalize_Leaves_Tv_Series_Untouched()
+    public void Normalize_Clears_Generic_Tv_Episode_Titles_And_Preserves_Real_Titles()
     {
         var details = new AnimeDetails
         {
@@ -128,7 +128,14 @@ public sealed class MovieHandlingTests
                 {
                     Id     = "ep-2",
                     Number = 2,
-                    Title  = "2. Bölüm",
+                    Title  = "2. Bölüm - That Day",
+                    Season = 1
+                },
+                new Episode
+                {
+                    Id     = "ep-3",
+                    Number = 3,
+                    Title  = "Attack on Titan 3. Bölüm Final",
                     Season = 1
                 }
             ]
@@ -137,7 +144,9 @@ public sealed class MovieHandlingTests
         details.Normalize();
 
         Assert.Equal(ContentFormat.Tv, details.Format);
-        Assert.Equal(2, details.Episodes.Count);
-        Assert.Equal("1. Bölüm", details.Episodes[0].Title);
+        Assert.Equal(3, details.Episodes.Count);
+        Assert.Null(details.Episodes[0].Title);
+        Assert.Equal("That Day", details.Episodes[1].Title);
+        Assert.Null(details.Episodes[2].Title);
     }
 }

@@ -307,7 +307,7 @@ public static class NonInteractiveCommand
             AnimeTitle    = details.Title,
             ProviderName  = provider,
             EpisodeId     = episode.Id,
-            EpisodeTitle  = episode.Title,
+            EpisodeTitle  = episode.Title ?? string.Empty,
             PosterUrl     = details.PosterUrl ?? string.Empty,
             Season        = episode.Season ?? 1,
             EpisodeNumber = episode.Number

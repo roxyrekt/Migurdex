@@ -26,7 +26,7 @@ public interface IDownloadPathBuilder
     DownloadPath Build(
         string       rootDirectory,
         string       animeTitle,
-        string       episodeTitle,
+        string?      episodeTitle,
         int          season,
         double       episodeNumber,
         string?      extension = null);
@@ -36,7 +36,7 @@ public interface IDownloadPathBuilder
         string       animeTitle,
         int          season,
         double       episodeNumber,
-        string       episodeTitle,
+        string?      episodeTitle,
         string?      extension = null);
 
     DownloadPath Build(
@@ -47,12 +47,12 @@ public interface IDownloadPathBuilder
 
     string BuildAnimeDirectory(string rootDirectory, string animeTitle);
 
-    string BuildFileStem(int season, double episodeNumber, string episodeTitle);
+    string BuildFileStem(int season, double episodeNumber, string? episodeTitle);
 
     string BuildFilePath(
         string       rootDirectory,
         string       animeTitle,
-        string       episodeTitle,
+        string?      episodeTitle,
         int          season,
         double       episodeNumber,
         string?      extension = null);
