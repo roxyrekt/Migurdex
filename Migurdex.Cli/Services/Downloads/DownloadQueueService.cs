@@ -362,10 +362,13 @@ public sealed class DownloadQueueService : IDownloadQueueService
             job.UpdatedAtUtc = DateTime.UtcNow;
             _database.UpsertDownloadJob(job);
 
-            _activeRunners.TryGetValue(jobId, out runnerToPause);
+            if (_activeRunners.TryGetValue(jobId, out runnerToPause))
+            {
+                runnerToPause.MarkPauseRequested();
+            }
         }
 
-        runnerToPause?.RequestPause();
+        runnerToPause?.CancelToken();
         SignalScheduler();
         return true;
     }
@@ -391,6 +394,7 @@ public sealed class DownloadQueueService : IDownloadQueueService
 
                 if (_activeRunners.TryGetValue(job.Id, out var runner))
                 {
+                    runner.MarkPauseRequested();
                     runners.Add(runner);
                 }
             }
@@ -398,7 +402,7 @@ public sealed class DownloadQueueService : IDownloadQueueService
 
         foreach (var runner in runners)
         {
-            runner.RequestPause();
+            runner.CancelToken();
         }
 
         return count;
@@ -532,12 +536,15 @@ public sealed class DownloadQueueService : IDownloadQueueService
             _database.UpsertDownloadJob(job);
             snapshot = CloneJob(job);
 
-            _activeRunners.TryGetValue(jobId, out runnerToCancel);
+            if (_activeRunners.TryGetValue(jobId, out runnerToCancel))
+            {
+                runnerToCancel.MarkCancelRequested(deletePartialFiles);
+            }
         }
 
         if (runnerToCancel is not null)
         {
-            runnerToCancel.RequestCancel(deletePartialFiles);
+            runnerToCancel.CancelToken();
         }
         else if (deletePartialFiles && snapshot is not null)
         {
@@ -568,12 +575,15 @@ public sealed class DownloadQueueService : IDownloadQueueService
             _jobs.Remove(jobId);
             _database.DeleteDownloadJob(jobId);
             removedJob = CloneJob(job);
-            _activeRunners.TryGetValue(jobId, out runnerToCancel);
+            if (_activeRunners.TryGetValue(jobId, out runnerToCancel))
+            {
+                runnerToCancel.MarkCancelRequested(deletePartialFiles);
+            }
         }
 
         if (runnerToCancel is not null)
         {
-            runnerToCancel.RequestCancel(deletePartialFiles);
+            runnerToCancel.CancelToken();
         }
         else if (deletePartialFiles && removedJob is not null)
         {
@@ -658,6 +668,7 @@ public sealed class DownloadQueueService : IDownloadQueueService
                 jobsList.Add(CloneJob(job));
                 if (_activeRunners.TryGetValue(job.Id, out var runner))
                 {
+                    runner.MarkCancelRequested(deletePartialFiles);
                     runners.Add(runner);
                 }
             }
@@ -668,7 +679,7 @@ public sealed class DownloadQueueService : IDownloadQueueService
 
         foreach (var runner in runners)
         {
-            runner.RequestCancel(deletePartialFiles);
+            runner.CancelToken();
         }
 
         if (deletePartialFiles)
@@ -870,7 +881,7 @@ public sealed class DownloadQueueService : IDownloadQueueService
 
             if (candidates.Count == 0)
             {
-                var resolved = await ResolveFreshCandidatesAsync(snapshot, ct).ConfigureAwait(false);
+                var resolved = await ResolveFreshCandidatesAsync(snapshot, runner, ct).ConfigureAwait(false);
                 if (resolved.Error is not null && resolved.Candidates.Count == 0)
                 {
                     MarkJobFailed(jobId, runner, resolved.Error);
@@ -897,7 +908,7 @@ public sealed class DownloadQueueService : IDownloadQueueService
                 var candidate = candidates[index];
                 triedUrls.Add(candidate.Url);
 
-                UpdateJobSource(jobId, candidate);
+                UpdateJobSource(jobId, runner, candidate);
 
                 var progress = new JobProgressReporter(this, jobId, runner);
                 try
@@ -937,7 +948,7 @@ public sealed class DownloadQueueService : IDownloadQueueService
 
                 if (finalResult.Success)
                 {
-                    MarkJobCompleted(jobId, finalResult);
+                    MarkJobCompleted(jobId, runner, finalResult);
                     return;
                 }
 
@@ -952,7 +963,7 @@ public sealed class DownloadQueueService : IDownloadQueueService
                                                   candidate.Type == VideoType.Mp4 ? ".mp4" : null);
                     if (File.Exists(dest.MediaPath) && new FileInfo(dest.MediaPath).Length > 0)
                     {
-                        MarkJobCompleted(jobId, DownloadResult.Successful(dest.MediaPath));
+                        MarkJobCompleted(jobId, runner, DownloadResult.Successful(dest.MediaPath));
                         return;
                     }
                 }
@@ -965,8 +976,8 @@ public sealed class DownloadQueueService : IDownloadQueueService
                     && !string.IsNullOrWhiteSpace(snapshot.EpisodeId))
                 {
                     refreshedFromUpstream = true;
-                    SetJobStatus(jobId, DownloadJobStatus.Resolving);
-                    var fresh = await ResolveFreshCandidatesAsync(snapshot, ct).ConfigureAwait(false);
+                    SetJobStatus(jobId, runner, DownloadJobStatus.Resolving);
+                    var fresh = await ResolveFreshCandidatesAsync(snapshot, runner, ct).ConfigureAwait(false);
                     foreach (var freshCandidate in fresh.Candidates)
                     {
                         if (!triedUrls.Contains(freshCandidate.Url))
@@ -997,6 +1008,7 @@ public sealed class DownloadQueueService : IDownloadQueueService
 
     private async Task<(List<VideoSource> Candidates, string? Error)> ResolveFreshCandidatesAsync(
         DownloadJobEntry  job,
+        JobRunner         runner,
         CancellationToken cancellationToken)
     {
         if (_apiClient is null
@@ -1006,7 +1018,7 @@ public sealed class DownloadQueueService : IDownloadQueueService
             return ([], "Kaynak çözümü için API bağlantısı veya bölüm kimliği eksik.");
         }
 
-        SetJobStatus(job.Id, DownloadJobStatus.Resolving);
+        SetJobStatus(job.Id, runner, DownloadJobStatus.Resolving);
 
         if (!Enum.TryParse<DownloadSourceFormat>(job.PreferredFormat, ignoreCase: true, out var format))
         {
@@ -1130,7 +1142,8 @@ public sealed class DownloadQueueService : IDownloadQueueService
                     job.UpdatedAtUtc = DateTime.UtcNow;
                     _database.UpsertDownloadJob(job);
                 }
-                else
+                // Resume() may already have moved the job back to Queued while this runner was unwinding.
+                else if (job.Status != DownloadJobStatus.Queued)
                 {
                     job.Status       = DownloadJobStatus.Paused;
                     job.UpdatedAtUtc = DateTime.UtcNow;
@@ -1149,11 +1162,21 @@ public sealed class DownloadQueueService : IDownloadQueueService
         }
     }
 
-    private void MarkJobCompleted(string jobId, DownloadResult result)
+    private void MarkJobCompleted(string jobId, JobRunner runner, DownloadResult result)
     {
         lock (_stateLock)
         {
+            if (runner.PauseRequested || runner.CancelRequested)
+            {
+                return;
+            }
+
             if (!_jobs.TryGetValue(jobId, out var job))
+            {
+                return;
+            }
+
+            if (job.Status is DownloadJobStatus.Paused or DownloadJobStatus.Cancelled or DownloadJobStatus.Queued)
             {
                 return;
             }
@@ -1216,16 +1239,21 @@ public sealed class DownloadQueueService : IDownloadQueueService
         }
     }
 
-    private void SetJobStatus(string jobId, DownloadJobStatus status)
+    private void SetJobStatus(string jobId, JobRunner runner, DownloadJobStatus status)
     {
         lock (_stateLock)
         {
+            if (runner.PauseRequested || runner.CancelRequested)
+            {
+                return;
+            }
+
             if (!_jobs.TryGetValue(jobId, out var job))
             {
                 return;
             }
 
-            if (job.Status is DownloadJobStatus.Paused or DownloadJobStatus.Cancelled)
+            if (job.Status is DownloadJobStatus.Paused or DownloadJobStatus.Cancelled or DownloadJobStatus.Queued)
             {
                 return;
             }
@@ -1236,11 +1264,21 @@ public sealed class DownloadQueueService : IDownloadQueueService
         }
     }
 
-    private void UpdateJobSource(string jobId, VideoSource source)
+    private void UpdateJobSource(string jobId, JobRunner runner, VideoSource source)
     {
         lock (_stateLock)
         {
+            if (runner.PauseRequested || runner.CancelRequested)
+            {
+                return;
+            }
+
             if (!_jobs.TryGetValue(jobId, out var job))
+            {
+                return;
+            }
+
+            if (job.Status is DownloadJobStatus.Paused or DownloadJobStatus.Cancelled or DownloadJobStatus.Queued)
             {
                 return;
             }
@@ -1592,9 +1630,19 @@ public sealed class DownloadQueueService : IDownloadQueueService
             }
         }
 
-        public void RequestPause()
+        public void MarkPauseRequested()
         {
             PauseRequested = true;
+        }
+
+        public void MarkCancelRequested(bool deletePartial)
+        {
+            CancelRequested       = true;
+            DeletePartialOnCancel = deletePartial;
+        }
+
+        public void CancelToken()
+        {
             try { _cts.Cancel(); }
             catch
             {
@@ -1602,15 +1650,16 @@ public sealed class DownloadQueueService : IDownloadQueueService
             }
         }
 
+        public void RequestPause()
+        {
+            MarkPauseRequested();
+            CancelToken();
+        }
+
         public void RequestCancel(bool deletePartial)
         {
-            CancelRequested       = true;
-            DeletePartialOnCancel = deletePartial;
-            try { _cts.Cancel(); }
-            catch
-            {
-                // ignored
-            }
+            MarkCancelRequested(deletePartial);
+            CancelToken();
         }
 
         public void Dispose()
